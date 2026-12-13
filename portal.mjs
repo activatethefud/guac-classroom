@@ -4,7 +4,8 @@
 // moment a session frees. Signed links are minted for guacamole-auth-json, so
 // nothing is typed and no password reaches the browser.
 //
-//   node portal.mjs        env: JSON_SECRET_KEY, GUAC_URL, PORT, SESSIONS, VNC_PASSWORD
+//   node portal.mjs        env: JSON_SECRET_KEY, GUAC_URL, PORT, SESSIONS,
+//                          VNC_PASSWORD, GRACE_MS
 //
 // Three things make the pool honest, and each is a place the naive version
 // breaks:
@@ -31,7 +32,7 @@ const STATE = new URL("./pool.json", import.meta.url).pathname;
 
 // What the sessions are: id (a card's and the link's), the container to ask
 // about, and the VNC address guacd should reach (a compose service name and
-// the image's port). config/sessions.example.json is the shape.
+// the image's port). sessions.example.json is the shape.
 const SESSIONS_FILE = new URL("./sessions.json", import.meta.url).pathname;
 const SESSIONS = process.env.SESSIONS
   ? JSON.parse(process.env.SESSIONS)
