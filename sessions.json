@@ -1,0 +1,5 @@
+[
+  { "id": "s1", "container": "class-s1", "vnc": "s1:5901" },
+  { "id": "s2", "container": "class-s2", "vnc": "s2:5901" },
+  { "id": "s3", "container": "class-s3", "vnc": "s3:5901" }
+]

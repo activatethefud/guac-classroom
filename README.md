@@ -1,0 +1,201 @@
+# guac-classroom
+
+A browser classroom on Apache Guacamole: **one button** that hands each student
+the next free Linux session, or a fair queue with their position in it. No
+credentials are typed and none reach the browser — the portal mints a sealed,
+short-lived `guacamole-auth-json` payload per click, and Guacamole logs the
+student straight into a session.
+
+Built for the mixed case: half the class in a lab, half on Zoom, everyone in
+the same image within seconds, and every click logged.
+
+```
+            ┌──────────────┐   /  /claim  /release  /status  /log
+  student → │   portal     │  (Node, no deps) ── SQLite-free JSON state + JSONL log
+            └──────┬───────┘
+                   │ 302 → /guacamole/#/?data=<sealed payload>
+            ┌──────▼───────┐        guacamole-auth-json: HMAC-SHA256 +
+            │  Guacamole   │        AES-128-CBC(0 IV), 120 s expiry
+            │   (guacd)    │
+            └──────┬───────┘
+        VNC/RDP    │  one connection per claimed session
+        ┌──────────┼──────────┐
+   ┌────▼───┐ ┌────▼───┐ ┌────▼───┐
+   │  s1    │ │  s2    │ │  s3    │   Xfce desktops, one home each (./homes/<id>)
+   └────────┘ └────────┘ └────────┘
+```
+
+## Quick start
+
+```sh
+cp .env.example .env && make key     # a random 128-bit JSON_SECRET_KEY
+make up                              # build the desktop image, seed homes, start everything
+make portal                          # http://127.0.0.1:8091/  — the button
+make status                          # who holds what, and the queue
+make log                             # the click log
+make down                            # stop it all
+```
+
+`make up` builds `docker/Dockerfile` (2.1 GB: Xfce + LibreOffice + GIMP + Thonny)
+and seeds `./homes/<id>` from it; `docker compose build` alone rebuilds it.
+
+`make` on NixOS: `nix shell nixpkgs#gnumake`; everything it calls is plain
+`docker compose`, `node` and `sh`, so you can run those by hand.
+
+Open the portal in four tabs to see the queue: three tabs get a desktop, the
+fourth is told to wait, and enters by itself as soon as one frees.
+
+## The pool, and why it is written this way
+
+Three details decide whether a pool is honest or a toy:
+
+1. **Allocation is atomic.** `pick()` in `portal.mjs` runs with no `await`
+   inside, and Node's handler loop is single-threaded, so two clicks cannot be
+   handed one session. With more than one portal process you need a real lock
+   (SQLite `BEGIN IMMEDIATE`, Redis `SETNX`) — see Roadmap.
+2. **Occupancy is the guest's, not the click's.** A session is "in use" while
+   guacd has an established TCP connection to its VNC port
+   (`ss -tn state established` inside the container). A click only *reserves*
+   it for `GRACE_MS` (25 s), the time that connection needs to appear. So a
+   closed tab, a crash or a dropped network frees the session within one poll —
+   there is no lease to rot, and no "phantom busy" all lesson.
+3. **It is FIFO.** A claim is granted only when you are the head of the queue,
+   so a newcomer cannot jump ahead; the waiting page reloads `/claim` every 3 s
+   and enters by itself. No refresh race, no "try again" button.
+
+## The credential model
+
+Nothing is hashed into the page, because there is nothing to hash: the portal
+holds the secret, Guacamole holds the same secret, and the browser gets an
+opaque blob.
+
+```js
+const json = JSON.stringify({ username, expires: Date.now() + 120_000, connections: { … } });
+const mac  = createHmac("sha256", KEY).update(json).digest();          // 1. sign
+const enc  = createCipheriv("aes-128-cbc", KEY, Buffer.alloc(16));     // 2. seal
+const data = Buffer.concat([enc.update(Buffer.concat([mac, Buffer.from(json)])), enc.final()]).toString("base64");
+// → 302 to /guacamole/#/?data=<data>                                    (3. spend)
+```
+
+Verify it against a running Guacamole at any time:
+
+```sh
+curl -s -X POST --data-urlencode "data=$DATA" http://127.0.0.1:8090/guacamole/api/tokens
+# → {"username":"…","authToken":"…"}   means the sign+seal is right
+```
+
+The RDP/SSH variants carry the backend credential **inside** that sealed blob,
+so for `xrdp` the Linux password lives on the server (encrypt it at rest; a
+hash cannot be replayed to PAM) and never reaches the browser. What *can* be
+hashed: the portal's own login or a per-student PIN.
+
+## The desktop image (`docker/`)
+
+`accetto/ubuntu-vnc-xfce-g3` plus what a lesson needs:
+
+| Package | Why |
+|---|---|
+| `libreoffice-writer` `-calc` `-impress` `-gtk3` | the suite, with the GTK 3 UI so it is a client of the session's own display, plus `libreoffice-l10n-sr` and `hunspell-sr` for Serbian UI and spell checking |
+| `gimp` | image editing |
+| `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window |
+| `nfs-common` | mounting the pool (below) |
+| `fonts-dejavu-core` `fonts-liberation` | documents on screen match paper |
+
+The image keeps accetto's tini entrypoint and uid 1001; only a wrapper is
+prepended (`docker/entrypoint-pool.sh`).
+
+## The shared pool
+
+Every session sees the same directory at `/mnt/pool`:
+
+- **Bind mount** (`./pool` on the host): works everywhere, no kernel module, and
+  the teacher reads/writes the same files. This is what a single-host setup
+  should use.
+- **NFS** (`POOL_NFS=nfs:/pool`): for sessions spread over several hosts. Ship
+  it with the compose but keep it off by default, because the *server* needs the
+  host's `nfsd` module:
+
+  ```sh
+  sudo modprobe nfsd                     # once; NixOS: boot.kernelModules = [ "nfsd" ];
+  docker compose --profile nfs up -d     # the erichough/nfs-server export of ./pool
+  # then in .env:  POOL_NFS=nfs:/pool   and  make up
+  ```
+
+  With `POOL_NFS` set, the entrypoint mounts it over the bind mount (20 tries,
+  then falls back) so a storage problem never blocks a lesson.
+
+Because the pool is *shared*, one student can read another's files; the reason
+to want that is handouts and hand-ins. Per-student private state belongs in the
+home (`./homes/<id>`), which does **not** follow the student across pooled
+sessions — see Roadmap.
+
+## Landmines this repo already stepped on
+
+- **Connection names must be ASCII.** Guacamole's client `btoa()`s the
+  connection name; a `č` in `"Učenik 01"` throws `InvalidCharacterError` and
+  the page stays blank. Use `"Sesija 1"` in the payload, keep the human name in
+  the portal's UI.
+- **The Docker image's context path is `/guacamole/`** — the API is
+  `/guacamole/api/tokens`, and links go to `/guacamole/#/?data=…`.
+- **Bind-mounted homes must be seeded first.** The desktop image's entrypoint
+  runs `mkdir $HOME/.config/tigervnc` without `-p`, so an empty bind mount makes
+  it exit 0 in a restart loop. `make up` seeds them (`seed-homes.sh`), and the
+  image runs as **uid 1001**, hence the `chown`.
+- **`VNC_PW=headless`** is the desktop image's default; `VNC_PASSWORD` in `.env`
+  overrides what the portal sends.
+- **`#/?data=…` opens Guacamole's connection list, not the session.** The
+  payload authenticates, and once the browser already holds a session (a second
+  click, a reload) the client ignores it and shows the home screen — which reads
+  as "the button did not let me in". The portal therefore *brokers*:
+
+  ```
+  POST /guacamole/api/tokens  { data }   → authToken        (server-side)
+  /guacamole/?token=<authToken>#/client/<base64(connection name)>
+  ```
+
+  A JSON-auth connection's identifier *is* its name, so the path segment is that
+  name base64'd (`"Sesija 1"` → `U2VzaWphIDE=`); `?token=` must be a real query
+  parameter, not part of the fragment (`#/client/x?token=` gets 403).
+
+## Configuration
+
+- `sessions.json` — one entry per session: `id` (card/link name), `container`
+  (what the portal asks about), `vnc` (`host:port` guacd connects to).
+  Add `s4…` and the matching compose service to scale.
+- `.env` — `JSON_SECRET_KEY` (required), `VNC_PASSWORD`, `PORT`, `GRACE_MS`.
+
+## Switching the sessions to RDP / your host's xrdp
+
+The pool does not care what the protocol is; the payload does. In
+`portal.mjs`:
+
+```js
+protocol: "rdp",
+parameters: { hostname: "host.docker.internal", port: "3389",
+              username: "u07", password: "…", "ignore-cert": "true", security: "any",
+              "recording-path": "/recordings",
+              "recording-name": "u07-${GUAC_DATE}-${GUAC_TIME}" },
+```
+
+Then add `extra_hosts: ["host.docker.internal:host-gateway"]` to the guacd
+service, create the Linux users (`u01…uNN`, one home each, quota), and swap the
+occupancy probe from "TCP to the VNC port" to `loginctl list-sessions` — real
+X sessions, real `/home`, ready for `recording-path` and for sharing
+(`join` + `read-only` in the payload lets the teacher watch a session).
+
+## Roadmap
+
+- **Teacher view** (`/admin`): who is in which session, for how long, the queue,
+  and a "free this session" button. The event log already has the data.
+- **Spawn on demand** so homes follow the *student*, not the machine: the pool
+  means "any free desktop", so per-student state needs a network home or a
+  container started per claim (`docker run -v homes/<student> …`).
+- **Recording + shadowing** for grading and remote help (above).
+- **TLS and auth in front**: Caddy with WebSocket passthrough, the portal behind
+  a class password or per-student links, `cache-control: no-store` on `/claim`.
+- **Queue estimate**: average session length from `events.jsonl` (enter →
+  freed) gives "≈3 min", which is what a waiting student actually wants to know.
+
+## License
+
+MIT.

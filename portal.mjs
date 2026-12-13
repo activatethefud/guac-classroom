@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: MIT
+// The pool portal: ONE button. It hands you the next free session, or puts
+// you in a fair queue and tells you where you are, entering you by itself the
+// moment a session frees. Signed links are minted for guacamole-auth-json, so
+// nothing is typed and no password reaches the browser.
+//
+//   node portal.mjs        env: JSON_SECRET_KEY, GUAC_URL, PORT, SESSIONS, VNC_PASSWORD
+//
+// Three things make the pool honest, and each is a place the naive version
+// breaks:
+//  - allocation is atomic. Node's handler loop is single-threaded, so pick()
+//    runs to completion without interleaving a second click: two students
+//    can never be handed one session.
+//  - occupancy is the guest's, not the click's. A session is in use while
+//    guacd has a TCP connection to its VNC port (poller below); a click only
+//    reserves it for GRACE_MS, the time that connection needs to appear. A
+//    closed tab frees the session without a lease to rot.
+//  - it is FIFO: a newcomer cannot jump the queue, and a waiter re-enters by
+//    itself (the waiting page reloads /claim every 3 s).
+import { createHmac, createCipheriv, randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { appendFileSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+
+const KEY = Buffer.from(process.env.JSON_SECRET_KEY ?? "", "hex");
+if (KEY.length !== 16) throw new Error("JSON_SECRET_KEY must be 32 hex digits");
+const GUAC = process.env.GUAC_URL ?? "http://127.0.0.1:8090/guacamole";
+const PORT = Number(process.env.PORT ?? 8091);
+const GRACE_MS = Number(process.env.GRACE_MS ?? 25_000);
+const LOG = new URL("./events.jsonl", import.meta.url).pathname;
+const STATE = new URL("./pool.json", import.meta.url).pathname;
+
+// What the sessions are: id (a card's and the link's), the container to ask
+// about, and the VNC address guacd should reach (a compose service name and
+// the image's port). config/sessions.example.json is the shape.
+const SESSIONS_FILE = new URL("./sessions.json", import.meta.url).pathname;
+const SESSIONS = process.env.SESSIONS
+  ? JSON.parse(process.env.SESSIONS)
+  : JSON.parse(readFileSync(SESSIONS_FILE, "utf8"));
+
+// claims: session id -> { token, name, at, live }   (live: a TCP session exists)
+// queue:  [{ token, name, at }] in arrival order
+const st = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { claims: {}, queue: [] };
+st.claims ??= {};
+st.queue ??= [];
+const save = () => writeFileSync(STATE, JSON.stringify(st, null, 2));
+const log = (e) => appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), ...e }) + "\n");
+
+const sh = (cmd, args) =>
+  new Promise((r) => execFile(cmd, args, { timeout: 4000 }, (err, out) => r(err ? "" : String(out))));
+
+/** Is guacd connected to this session's VNC port right now? */
+async function occupied(s) {
+  const out = await sh("docker", [
+    "exec", s.container, "sh", "-c",
+    `(ss -tn state established 2>/dev/null || true) | awk '$4 ~ /:${s.vnc.split(":")[1]}$/' | wc -l`,
+  ]);
+  const n = Number(out.trim());
+  return Number.isFinite(n) && n > 0;
+}
+
+async function poll() {
+  await Promise.all(
+    SESSIONS.map(async (s) => {
+      const c = st.claims[s.id];
+      if (!c) return;
+      c.live = await occupied(s);
+      if (!c.live && Date.now() - c.at > GRACE_MS) {
+        log({ action: "freed", sid: s.id, token: c.token, why: "no connection" });
+        delete st.claims[s.id];
+      }
+    }),
+  );
+  save();
+}
+setInterval(() => poll().catch(() => {}), 3000);
+
+/** The connection's name: ASCII only (see the README), and the client's link
+ *  path once base64'd. */
+const connName = (s) => `Sesija ${s.id.slice(1)}`;
+
+/** What one click asks Guacamole for: a user named after the claim (never a
+ *  student's name, which is the portal's business) and exactly one connection. */
+const buildPayload = (s, c) => ({
+  username: `pool-${String(c.token).slice(0, 8)}`,
+  expires: Date.now() + 120_000,
+  connections: {
+    // ASCII only: Guacamole's client btoa()s this name, and a "č" in
+    // "Učenik 01" throws InvalidCharacterError and blanks the whole page.
+    [connName(s)]: {
+      id: `${s.id}-${String(c.token).slice(0, 8)}`,
+      protocol: "vnc",
+      parameters: {
+        hostname: s.vnc.split(":")[0],
+        port: s.vnc.split(":")[1],
+        password: process.env.VNC_PASSWORD ?? "headless",
+        "color-depth": "24",
+        "enable-clipboard": "true",
+      },
+    },
+  },
+});
+
+/** guacamole-auth-json's wire format: HMAC-SHA256 over the JSON, prepended to
+ *  it, AES-128-CBC with a zero IV, base64. */
+const seal = (payload) => {
+  const json = JSON.stringify(payload);
+  const mac = createHmac("sha256", KEY).update(json).digest();
+  const enc = createCipheriv("aes-128-cbc", KEY, Buffer.alloc(16));
+  return Buffer.concat([enc.update(Buffer.concat([mac, Buffer.from(json)])), enc.final()]).toString("base64");
+};
+
+/**
+ * Turn a sealed payload into the URL that opens *that connection*, not
+ * Guacamole's home screen with its connections list (which is where a plain
+ * `#/?data=` link lands once the browser already holds a session, and what a
+ * student reads as "the button did not let me in").
+ *
+ *   POST /api/tokens  { data }      → authToken          (the portal's doing)
+ *   /?token=<authToken>#/client/<b64(connection name)>
+ *
+ * A JSON-auth connection's identifier *is* its name, so the client path is the
+ * name base64'd — the same value the API reports for the connection.
+ */
+async function broker(s, payload) {
+  const data = seal(payload);
+  const r = await fetch(`${GUAC}/api/tokens`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ data }).toString(),
+  });
+  if (!r.ok) throw new Error(`guacamole answered ${r.status} to /api/tokens`);
+  const { authToken } = await r.json();
+  if (!authToken) throw new Error("guacamole gave no authToken");
+  const ident = Buffer.from(connName(s), "utf8").toString("base64");
+  return `${GUAC}/?token=${encodeURIComponent(authToken)}#/client/${ident}`;
+}
+
+/**
+ * The allocation itself: no await inside, so it is atomic against another
+ * request. A session is free when nobody holds it, or when its holder's
+ * connection never appeared and the grace period is over.
+ */
+function pick(token, now) {
+  for (const s of SESSIONS) {
+    const c = st.claims[s.id];
+    if (c && (c.live || now - c.at <= GRACE_MS)) continue;
+    if (c) log({ action: "freed", sid: s.id, token: c.token, why: "grace over" });
+    delete st.claims[s.id];
+    return s;
+  }
+  return null;
+}
+
+const head = (token) => st.queue.length > 0 && st.queue[0].token === token;
+const dropFromQueue = (token) => {
+  const i = st.queue.findIndex((w) => w.token === token);
+  if (i >= 0) st.queue.splice(i, 1);
+};
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const page = (title, body) => `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+ body{font:16px system-ui;background:#0b0f19;color:#e6e9ef;margin:0;padding:56px 32px;text-align:center}
+ h1{font-size:22px;margin:0 0 8px;font-weight:600}
+ p{color:#9aa4b2;margin:6px 0}
+ a.btn,button.btn{display:inline-block;margin-top:22px;padding:14px 28px;border-radius:12px;border:0;
+   background:#2563eb;color:#fff;font:600 17px system-ui;text-decoration:none;cursor:pointer}
+ .muted{color:#5b6577;font-size:13px;margin-top:28px}
+ .pos{font-size:44px;font-weight:700;color:#8ab4ff;margin:18px 0 2px}
+</style>${body}`;
+
+const cookies = (req) => Object.fromEntries((req.headers.cookie ?? "").split(";").map((c) => c.trim().split("=").map(decodeURIComponent)).filter((p) => p[0]));
+const tokenOf = (req, url) => {
+  const t = url.searchParams.get("t") ?? cookies(req).token;
+  if (t) return t;
+  const fresh = randomUUID();
+  return fresh;
+};
+
+function home(token) {
+  const mine = Object.entries(st.claims).find(([_, c]) => c.token === token);
+  const queued = st.queue.find((w) => w.token === token);
+  if (mine) {
+    const [sid] = mine;
+    return page("Sesija", `<h1>Ti si u sesiji ${esc(sid.toUpperCase())}</h1>
+      <p>Tab sa sesijom je u drugom prozoru; ovo je samo status.</p>
+      <a class="btn" href="/enter?t=${token}">Nastavi →</a>
+      <a class="btn" style="background:#334155" href="/release?t=${token}">Oslobodi</a>`);
+  }
+  if (queued) return waiting(token);
+  const freeCount = SESSIONS.length - Object.keys(st.claims).length;
+  return page("Uđi", `<h1>Slobodnih sesija: ${freeCount}/${SESSIONS.length}</h1>
+    <p>Klik uzima prvu slobodnu. Ako ih nema, čekaš u redu i ulaziš sam kad se oslobodi.</p>
+    <a class="btn" href="/claim?t=${token}">Uđi →</a>
+    <p class="muted">guacamole-auth-json: bez korisničkog imena i lozinke.</p>`);
+}
+
+function waiting(token) {
+  const i = st.queue.findIndex((w) => w.token === token);
+  const pos = i + 1;
+  return page(
+    "Čekanje",
+    `<meta http-equiv="refresh" content="3">
+     <h1>Nema slobodne sesije</h1>
+     <div class="pos">${pos}</div>
+     <p>u redu — stranica se osvježava sama, ući ćeš automatski.</p>
+     <a class="btn" style="background:#334155" href="/leave?t=${token}">Odustani</a>
+     <p class="muted">${st.queue.length} na čekanju · ${SESSIONS.length} sesije</p>`,
+  );
+}
+
+const http = await import("node:http");
+http
+  .createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://x");
+    const ip = req.headers["x-forwarded-for"]?.toString().split(",")[0] ?? req.socket.remoteAddress ?? "?";
+    const token = tokenOf(req, url);
+    const setToken = { "set-cookie": `token=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax` };
+    const send = (code, body, headers = {}) =>
+      res.writeHead(code, { "content-type": "text/html; charset=utf-8", ...setToken, ...headers }).end(body);
+
+    if (url.pathname === "/") {
+      // The single button: if this browser already holds a session, go to it.
+      const mine = Object.entries(st.claims).find(([_, c]) => c.token === token);
+      if (mine) return send(302, "", { location: `/enter?t=${token}` });
+      return send(200, home(token));
+    }
+
+    if (url.pathname === "/claim") {
+      const now = Date.now();
+      // Already in? Do not take a second session.
+      const mine = Object.entries(st.claims).find(([_, c]) => c.token === token);
+      if (mine) return send(302, "", { location: `/enter?t=${token}` });
+      // FIFO: a newcomer waits behind anyone already waiting.
+      if (st.queue.length > 0 && !head(token)) {
+        if (!st.queue.some((w) => w.token === token)) {
+          st.queue.push({ token, at: now });
+          log({ action: "queued", token, pos: st.queue.length, ip });
+          save();
+        }
+        return send(200, waiting(token));
+      }
+      const s = pick(token, now);
+      if (!s) {
+        if (!st.queue.some((w) => w.token === token)) {
+          st.queue.push({ token, at: now });
+          log({ action: "queued", token, pos: st.queue.length, ip });
+          save();
+        }
+        return send(200, waiting(token));
+      }
+      dropFromQueue(token);
+      st.claims[s.id] = { token, at: now, live: false };
+      save();
+      log({ action: "claim", sid: s.id, token, ip });
+      return send(302, "", { location: `/enter?t=${token}` });
+    }
+
+    if (url.pathname === "/enter") {
+      const mine = Object.entries(st.claims).find(([_, c]) => c.token === token);
+      if (!mine) return send(302, "", { location: "/" });
+      const [sid] = mine;
+      const s = SESSIONS.find((x) => x.id === sid);
+      const payload = buildPayload(s, mine[1]);
+      let location;
+      try {
+        location = await broker(s, payload);
+      } catch (e) {
+        log({ action: "error", sid, token, ip, why: String(e.message ?? e) });
+        return send(502, page("Greška", `<h1>Guacamole ne odgovara</h1><p>${esc(e.message ?? e)}</p>
+          <a class="btn" href="/">Nazad</a>`));
+      }
+      log({ action: "enter", sid, token, ip });   // never the token itself
+      return send(302, "", { location });
+    }
+
+    if (url.pathname === "/release" || url.pathname === "/leave") {
+      dropFromQueue(token);
+      for (const [sid, c] of Object.entries(st.claims)) {
+        if (c.token === token) {
+          delete st.claims[sid];
+          log({ action: url.pathname === "/release" ? "release" : "leave", sid, token, ip });
+        }
+      }
+      save();
+      return send(302, "", { location: "/" });
+    }
+
+    if (url.pathname === "/status") {
+      res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify(
+          {
+            sessions: SESSIONS.map((s) => ({ id: s.id, claim: st.claims[s.id] ?? null })),
+            queue: st.queue.map((w, i) => ({ pos: i + 1, token: w.token.slice(0, 8) })),
+            you: {
+              claim: Object.entries(st.claims).find(([_, c]) => c.token === token)?.[0] ?? null,
+              queued: st.queue.findIndex((w) => w.token === token) + 1 || null,
+            },
+          },
+          null, 2),
+      );
+      return;
+    }
+
+    if (url.pathname === "/log") {
+      const lines = existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").slice(-30).reverse() : [];
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" }).end(lines.join("\n") || "(empty)");
+      return;
+    }
+    res.writeHead(404).end("not found");
+  })
+  .listen(PORT, "127.0.0.1", () => console.log(`pool: http://127.0.0.1:${PORT}/   guacamole: ${GUAC}`));

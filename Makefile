@@ -1,0 +1,35 @@
+# Everything a lesson needs, from one directory.
+SESSIONS ?= s1 s2 s3
+
+.PHONY: key up build seed nfs down portal status log
+key:            ## make key: a fresh 128-bit JSON_SECRET_KEY (into .env)
+	@[ -f .env ] || cp .env.example .env
+	@sed -i "s/^JSON_SECRET_KEY=.*/JSON_SECRET_KEY=$$(openssl rand -hex 16)/" .env
+	@echo ".env: $$(grep JSON_SECRET_KEY .env)"
+
+up: build seed  ## build the image, seed the homes, start guacd, guacamole and the desktops
+	docker compose up -d
+	@echo "done: guacamole on http://127.0.0.1:8090/guacamole  ·  make portal for the button"
+
+build:          ## the session image: Xfce + LibreOffice + GIMP + Thonny/tkinter
+	docker compose build
+
+nfs:            ## the pool over NFS instead of the bind mount (needs: sudo modprobe nfsd)
+	docker compose --profile nfs up -d nfs
+
+seed:           ## copy the image's home into ./homes/<id> where it is missing
+	./seed-homes.sh $(SESSIONS)
+
+down:           ## stop everything, including the portal
+	-@pkill -f '^node portal\.mjs$$' || true
+	docker compose down
+
+portal:         ## the one button + queue, http://127.0.0.1:8091/
+	@[ -f .env ] || { echo "no .env: run make key"; exit 1; }
+	set -a; . ./.env; set +a; node portal.mjs
+
+status:         ## who holds which session, and the queue
+	@curl -s http://127.0.0.1:8091/status || echo "(portal is not running)"
+
+log:            ## the click log, newest last
+	@tail -n 20 events.jsonl 2>/dev/null || echo "(no events yet)"

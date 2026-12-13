@@ -1,0 +1,68 @@
+# The bench: guacd + Guacamole with the JSON auth extension (no user database,
+# no login form), and N Xfce desktops on VNC, one per session, each with its
+# own home bind-mounted from ./homes/<id> so the teacher can read, collect and
+# reset it from the host.
+#
+# Everything is allocated by the portal (portal.mjs), which mints the signed
+# payload per click: Guacamole never sees the student, and the student never
+# sees a password.
+name: guac-classroom
+
+services:
+  guacd:
+    image: guacamole/guacd:latest
+    restart: unless-stopped
+    networks: [guacnet]
+
+  guacamole:
+    image: guacamole/guacamole:latest
+    restart: unless-stopped
+    depends_on: [guacd]
+    environment:
+      GUACD_HOSTNAME: guacd
+      # guacamole-auth-json is the only auth: a sealed payload in ?data= is a
+      # login. No database, no accounts, nothing to fill in.
+      JSON_ENABLED: "true"
+      JSON_SECRET_KEY: ${JSON_SECRET_KEY:?set it in .env (make key)}
+    ports:
+      - "127.0.0.1:8090:8080"   # behind Caddy/nginx in production; see README
+    networks: [guacnet]
+
+  # One desktop per session. container_name is fixed so the portal does not
+  # depend on the compose project's generated name.
+  # One desktop per session, from the classroom image (docker/Dockerfile:
+  # LibreOffice, GIMP, Thonny + tkinter/turtle, nfs-common). container_name is
+  # fixed so the portal does not depend on the compose project's generated name.
+  s1: &desktop
+    build: ./docker
+    image: guac-classroom/desktop:latest
+    container_name: class-s1
+    restart: unless-stopped
+    shm_size: 1g
+    cap_add: [SYS_ADMIN]            # mounting the NFS pool
+    environment:
+      POOL_MOUNT: /mnt/pool
+      # nfs:/pool once the host has nfsd loaded (see README); empty means
+      # "use the bind mount below", which is the same directory.
+      POOL_NFS: ${POOL_NFS:-}
+    volumes:
+      - ./homes/s1:/home/headless
+      - ./pool:/mnt/pool
+    networks: [guacnet]
+
+  s2:
+    <<: *desktop
+    container_name: class-s2
+    volumes:
+      - ./homes/s2:/home/headless
+      - ./pool:/mnt/pool
+
+  s3:
+    <<: *desktop
+    container_name: class-s3
+    volumes:
+      - ./homes/s3:/home/headless
+      - ./pool:/mnt/pool
+
+networks:
+  guacnet:

@@ -1,0 +1,5 @@
+.env
+homes/
+pool.json
+events.jsonl
+*.log
