@@ -1,5 +1,5 @@
 # Everything a lesson needs, from one directory.
-SESSIONS ?= s1 s2 s3
+SESSIONS ?= $(shell seq -f 's%g' 1 20 | tr '\n' ' ')   # 20 sessions: see docker-compose.yml
 
 .PHONY: key up build seed nfs down portal status log
 key:            ## make key: a fresh 128-bit JSON_SECRET_KEY (into .env)

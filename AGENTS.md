@@ -22,7 +22,7 @@ Three moving parts that must agree:
 | Path | What it is |
 |---|---|
 | `portal.mjs` | the whole portal: allocation, queue, pages, minting, logging, `/status`, `/log` |
-| `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s3`, the optional `nfs` profile |
+| `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s20` (explicit, one `container_name` each), the optional `nfs` profile |
 | `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
@@ -151,11 +151,18 @@ up; `docker logs` of a session shows the startup's own errors.
 
 ## Adding a session
 
-1. `docker-compose.yml`: copy the `s3` service, give it `container_name:
-   class-s4`, its own `WALLPAPER`, and the two volumes (`./homes/s4`,
+1. `docker-compose.yml`: copy the `s20` block, give it `container_name:
+   class-s21`, its own `WALLPAPER`, and the two volumes (`./homes/s21`,
    `./pool`).
-2. `sessions.json`: `{ "id": "s4", "container": "class-s4", "vnc": "s4:5901" }`.
-3. `make seed && make up` (the seed script needs the `s4` name).
+2. `sessions.json` (and `sessions.example.json`): `{ "id": "s21", "container":
+   "class-s21", "vnc": "s21:5901" }`.
+3. `make seed && make up` — `SESSIONS` in the Makefile lists what to seed, keep
+   it in step.
+4. Restart the portal (`systemctl --user restart guac-portal`): it reads
+   `sessions.json` once, at startup.
+5. Watch the memory: twenty idle sessions are ~2.7 GB; `mem_limit: 1g` is a
+   limit, not a reservation, and the pool ignores containers that are stopped, so
+   `docker compose stop sN` is the cheap way to shrink a class.
 
 ## Where it runs
 

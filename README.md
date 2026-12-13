@@ -40,8 +40,8 @@ from the running bench in `docs/`.
         VNC/RDP    │  one connection per claimed session
         ┌──────────┼──────────┐
    ┌────▼───┐ ┌────▼───┐ ┌────▼───┐
-   │  s1    │ │  s2    │ │  s3    │   Xfce desktops, one home each (./homes/<id>)
-   └────────┘ └────────┘ └────────┘
+   └────────┘ └────────┘ └────────┘   … s1 … s20: one Xfce desktop each,
+                                      one home each (./homes/<id>)
 ```
 
 ## Quick start
@@ -194,6 +194,28 @@ with the link can take a free session. That is fine for a class link that is
 handed out and rotated; if it should not be, put basic auth or Cloudflare Access
 in front of it on the server (`Caddyfile`: `basicauth`), or stop the tunnel
 between lessons (`systemctl --user stop skola-tunnel`).
+
+## Twenty sessions, and what they cost
+
+`docker-compose.yml` defines s1…s20, all from the one image (3.7 GB on disk,
+shared), each with its own home and its `mem_limit: 1g` so a runaway session is
+killed inside its container instead of taking the machine down. Measured on this
+host: **~135–200 MB per idle session, 2.7 GB for all twenty**, plus guacamole
+(240 MB) and guacd (16 MB).
+
+A classroom does not need twenty desktops running for a lesson that uses eight.
+Both directions are one command:
+
+```sh
+docker compose stop s15 s16 s17 s18 s19 s20   # free ~1 GB, the portal shows them unavailable
+docker compose start s15                      # back when someone needs one
+docker compose up -d --scale s=0              # (not used: the sessions are named services)
+```
+
+The pool skips what is not running (it asks `docker inspect` before handing a
+session out), so a stopped session never appears on a card the button would pick.
+If the machine is tight, keep the count honest in the compose file rather than
+lowering `mem_limit`: VNC + Xfce needs the room.
 
 ## A session is never root
 

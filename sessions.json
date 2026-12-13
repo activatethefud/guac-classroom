@@ -1,5 +1,102 @@
 [
-  { "id": "s1", "container": "class-s1", "vnc": "s1:5901" },
-  { "id": "s2", "container": "class-s2", "vnc": "s2:5901" },
-  { "id": "s3", "container": "class-s3", "vnc": "s3:5901" }
+  {
+    "id": "s1",
+    "container": "class-s1",
+    "vnc": "s1:5901"
+  },
+  {
+    "id": "s2",
+    "container": "class-s2",
+    "vnc": "s2:5901"
+  },
+  {
+    "id": "s3",
+    "container": "class-s3",
+    "vnc": "s3:5901"
+  },
+  {
+    "id": "s4",
+    "container": "class-s4",
+    "vnc": "s4:5901"
+  },
+  {
+    "id": "s5",
+    "container": "class-s5",
+    "vnc": "s5:5901"
+  },
+  {
+    "id": "s6",
+    "container": "class-s6",
+    "vnc": "s6:5901"
+  },
+  {
+    "id": "s7",
+    "container": "class-s7",
+    "vnc": "s7:5901"
+  },
+  {
+    "id": "s8",
+    "container": "class-s8",
+    "vnc": "s8:5901"
+  },
+  {
+    "id": "s9",
+    "container": "class-s9",
+    "vnc": "s9:5901"
+  },
+  {
+    "id": "s10",
+    "container": "class-s10",
+    "vnc": "s10:5901"
+  },
+  {
+    "id": "s11",
+    "container": "class-s11",
+    "vnc": "s11:5901"
+  },
+  {
+    "id": "s12",
+    "container": "class-s12",
+    "vnc": "s12:5901"
+  },
+  {
+    "id": "s13",
+    "container": "class-s13",
+    "vnc": "s13:5901"
+  },
+  {
+    "id": "s14",
+    "container": "class-s14",
+    "vnc": "s14:5901"
+  },
+  {
+    "id": "s15",
+    "container": "class-s15",
+    "vnc": "s15:5901"
+  },
+  {
+    "id": "s16",
+    "container": "class-s16",
+    "vnc": "s16:5901"
+  },
+  {
+    "id": "s17",
+    "container": "class-s17",
+    "vnc": "s17:5901"
+  },
+  {
+    "id": "s18",
+    "container": "class-s18",
+    "vnc": "s18:5901"
+  },
+  {
+    "id": "s19",
+    "container": "class-s19",
+    "vnc": "s19:5901"
+  },
+  {
+    "id": "s20",
+    "container": "class-s20",
+    "vnc": "s20:5901"
+  }
 ]
