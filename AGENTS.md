@@ -32,6 +32,7 @@ Three moving parts that must agree:
 | `sessions.json` | the sessions the portal hands out: `id`, `container`, `vnc` (`host:port`) |
 | `Makefile` | `key`, `up` (build+seed+compose), `seed`, `nfs`, `portal`, `status`, `log`, `down` |
 | `scripts/smoke.sh` | the checks that need no browser |
+| `scripts/occupancy-check.sh` | a real connection must show the session busy, and a second claim must get another one |
 | `scripts/shot.mjs` | headless-Chromium screenshot + console errors, for UI changes |
 | `docs/*.png` | the README's screenshots: `portal`, `queue`, `session`, `pool`, `scratch` |
 | runtime, gitignored | `.env` (the secret), `pool.json` (claims + queue), `events.jsonl`, `homes/`, `pool/` |
@@ -45,10 +46,15 @@ Each one is here because breaking it fails in a way that is hard to see.
    the whole mutual-exclusion story. A second portal process would need a real
    lock (SQLite `BEGIN IMMEDIATE`, Redis `SETNX`).
 2. **Occupancy comes from the guest, not the click.** A session is in use while
-   `guacd` has an established TCP connection to its VNC port (the poller, every
-   3 s); a click only reserves it for `GRACE_MS` (45 s), the time the tunnel
-   needs to appear. Do not replace this with a lease: a closed tab must free the
-   session by itself.
+   `guacd` has an established TCP connection to its VNC port — read from
+   `/proc/net/tcp{,6}` inside the container (`$4 == "01"`, the port in hex), *not*
+   with `ss`: the image has no `iproute2`, and the probe then answered "nothing"
+   for every session, every claim was dropped 45 s after it was made, and two
+   students ended up in one desktop. A container that cannot be asked (`null`)
+   counts as busy. A click only reserves the session for `GRACE_MS` (45 s), the
+   time the tunnel needs to appear; do not replace this with a lease, because a
+   closed tab must free the session by itself. `scripts/occupancy-check.sh`
+   tests exactly this.
 3. **FIFO.** A claim is granted only to the head of the queue. The waiting page
    reloads `/claim` every 3 s; entry is automatic. Newcomers may not jump.
 4. **Connection names are ASCII.** Guacamole's client `btoa()`s the name; a
@@ -109,6 +115,7 @@ nfsd`, NixOS: `boot.kernelModules = [ "nfsd" ]`) and `POOL_NFS=nfs:/pool` in
 
 ```sh
 scripts/smoke.sh                                   # portal, /status, claim→enter→link, log
+scripts/occupancy-check.sh                         # a live connection marks the session busy
 node scripts/shot.mjs "http://127.0.0.1:8091/" /tmp/portal.png 4000
 node scripts/shot.mjs "$(curl -s -o /dev/null -w '%{redirect_url}' -b token=dk \
   'http://127.0.0.1:8091/enter?t=dk')" /tmp/session.png 12000   # after a claim
@@ -142,7 +149,8 @@ up; `docker logs` of a session shows the startup's own errors.
 | `403` on `/api/tokens` | payload expired (ms!) or the two sides' keys differ | same `JSON_SECRET_KEY`, `expires: Date.now() + 120_000` |
 | Session restarts with `/dockerstartup/vnc.log: Permission denied` | that directory is root-owned | invariant 8 |
 | Session restarts with `mkdir: cannot create directory '/home/headless/.config/tigervnc'` | unseeded bind-mounted home | invariant 9 |
-| A session looks busy with nobody in it | detector/grace mismatch — check the poller's `docker exec … ss` line | invariant 2 |
+| A session looks busy with nobody in it | detector/grace mismatch — check the poller's `docker exec … /proc/net/tcp` line | invariant 2 |
+| A session is **not** busy with somebody in it (two students in one desktop) | the probe returned 0 — `ss` is missing from the image, so a detector that shells out fails silently | invariant 2, then `scripts/occupancy-check.sh` |
 | Theme/launchers/wallpaper did not change | the container was not restarted after the image change | invariant 10 |
 | Panels keep an old colour after a theme change | an older look left `gtk-3.0/settings.ini` behind | `session-look.sh` writes it every start |
 | TurboWarp: *"System is not supported — requires WebGL"* | Xvnc has no GLX and Electron's GPU init fails | the wrapper passes `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`; keep them on one line, a wrapped `exec` silently drops them |

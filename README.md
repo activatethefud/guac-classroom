@@ -73,8 +73,10 @@ Three details decide whether a pool is honest or a toy:
    handed one session. With more than one portal process you need a real lock
    (SQLite `BEGIN IMMEDIATE`, Redis `SETNX`) — see Roadmap.
 2. **Occupancy is the guest's, not the click's.** A session is "in use" while
-   guacd has an established TCP connection to its VNC port
-   (`ss -tn state established` inside the container). A click only *reserves*
+   guacd has an established TCP connection to its VNC port — read from
+   `/proc/net/tcp{,6}` *inside* the container (hex port, state `01`), because the
+   image has no `iproute2`: a probe that shells out to `ss` answers zero there,
+   and zero means "free", which put two students in one desktop once. A click only *reserves*
    it for `GRACE_MS` (45 s), the time that connection needs to appear. So a
    closed tab, a crash or a dropped network frees the session within one poll —
    there is no lease to rot, and no "phantom busy" all lesson.

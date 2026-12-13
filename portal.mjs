@@ -49,14 +49,28 @@ const log = (e) => appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOStri
 const sh = (cmd, args) =>
   new Promise((r) => execFile(cmd, args, { timeout: 4000 }, (err, out) => r(err ? "" : String(out))));
 
-/** Is guacd connected to this session's VNC port right now? */
+/**
+ * Is anybody connected to this session's VNC port right now?
+ *
+ * Read from /proc/net/tcp{,6} inside the container instead of shelling out to
+ * `ss`: the image has no iproute2, and a probe that silently answers "nothing"
+ * makes every session look free — two students then land in one desktop. There
+ * the port is hex and state 01 is ESTABLISHED.
+ *
+ * Returns null when the container cannot be asked at all (stopped, being
+ * recreated); the caller keeps the claim in that case rather than freeing a
+ * session somebody may be sitting in.
+ */
+const portHex = (vnc) => Number(String(vnc).split(":")[1]).toString(16).toUpperCase().padStart(4, "0");
+
 async function occupied(s) {
-  const out = await sh("docker", [
-    "exec", s.container, "sh", "-c",
-    `(ss -tn state established 2>/dev/null || true) | awk '$4 ~ /:${s.vnc.split(":")[1]}$/' | wc -l`,
-  ]);
-  const n = Number(out.trim());
-  return Number.isFinite(n) && n > 0;
+	const p = portHex(s.vnc);
+	const out = await sh("docker", [
+		"exec", s.container, "sh", "-c",
+		`awk -v p=${p} 'FNR>1 && $2 ~ ":"p"$" && $4 == "01" {n++} END {print n+0}' /proc/net/tcp /proc/net/tcp6 2>/dev/null`,
+	]);
+	const n = out.trim();
+	return /^\d+$/.test(n) ? Number(n) > 0 : null;
 }
 
 async function poll() {
@@ -64,8 +78,11 @@ async function poll() {
     SESSIONS.map(async (s) => {
       const c = st.claims[s.id];
       if (!c) return;
-      c.live = await occupied(s);
-      if (!c.live && Date.now() - c.at > GRACE_MS) {
+      const live = await occupied(s);
+      // Unknown (the container did not answer) counts as "in use": freeing a
+      // session that somebody is sitting in is the bug this probe exists for.
+      c.live = live === null ? true : live;
+      if (live === false && Date.now() - c.at > GRACE_MS) {
         log({ action: "freed", sid: s.id, token: c.token, why: "no connection" });
         delete st.claims[s.id];
       }
