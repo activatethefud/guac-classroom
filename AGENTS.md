@@ -157,6 +157,17 @@ up; `docker logs` of a session shows the startup's own errors.
 2. `sessions.json`: `{ "id": "s4", "container": "class-s4", "vnc": "s4:5901" }`.
 3. `make seed && make up` (the seed script needs the `s4` name).
 
+## Where it runs
+
+Everything is **here**, in Docker; the remote server only points at it. Two
+systemd user units on this machine (`Linger=yes`) carry it: `skola-tunnel`
+(autossh, `-R 5011:8091 -R 5012:8090` to `ubuntu@computer.home.kg`) and
+`guac-portal` (node, `GUAC_URL=https://skola.home.kg/guacamole`). The server
+(130.162.39.105) runs Caddy in a container on host networking; its Caddyfile
+lives *inside* that container, so reload it there and keep
+`/home/ubuntu/caddy_config/Caddyfile` as the reference. The portal is public and
+has no auth — see the README's deployment section before changing that.
+
 ## Deliberately not done
 
 Teacher admin view (who is in what, kick, free), spawn-on-demand so homes follow

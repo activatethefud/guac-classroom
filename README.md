@@ -146,6 +146,55 @@ Changing a session's wallpaper is one line in `docker-compose.yml`; the pictures
 are already in the image (`city`, `lake`, `fog`, `island`). The labels' white
 colour lives in `gtk-3.0/gtk.css`, written by the same script.
 
+## Deployed: https://skola.home.kg
+
+The classroom runs **here**, in Docker, on the teacher's machine — nothing of it
+lives on the server. The server only points at it:
+
+```
+ student ──https──▶ skola.home.kg  (Caddy on computer.home.kg, TLS)
+                        │
+                        │  ssh reverse tunnel, opened from here
+                        ▼
+                127.0.0.1:5011 ──▶ portal  :8091  (this machine, node)
+                127.0.0.1:5012 ──▶ Guacamole :8090 (docker compose here)
+                                        └─▶ guacd ─▶ VNC ─▶ the sessions
+```
+
+**Here** (both are systemd *user* units; `Linger=yes`, so they come back at boot
+without a login):
+
+| unit | what |
+|---|---|
+| `skola-tunnel.service` | `autossh -M 0 -N -R 127.0.0.1:5011:127.0.0.1:8091 -R 127.0.0.1:5012:127.0.0.1:8090 ubuntu@computer.home.kg`, key `~/.ssh/skola_tunnel` (installed on the server with `no-pty,no-agent-forwarding,no-X11-forwarding` and `permitlisten`), keepalives every 30 s, `Restart=always` |
+| `guac-portal.service` | `node portal.mjs` with `PORT=8091` and **`GUAC_URL=https://skola.home.kg/guacamole`** — the public base, or the browser would look for Guacamole on the student's own machine |
+
+**There** (130.162.39.105, Ubuntu, Caddy in a container on host networking):
+
+- DNS is FreeDNS (`ns1-4.afraid.org`); `skola.home.kg` is an `A` record to that
+  IP — no API, no token, it was already there.
+- Caddy terminates TLS (Let's Encrypt, automatic) and routes
+  `skola.home.kg/guacamole*` → `localhost:5012`, everything else → `localhost:5011`.
+  Its Caddyfile is `/etc/caddy/Caddyfile` *inside the container*
+  (`docker exec eloquent_fermi cat /etc/caddy/Caddyfile`); reload with
+  `docker exec eloquent_fermi caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+  The host copy at `/home/ubuntu/caddy_config/Caddyfile` is the reference —
+  the container does not bind-mount it, so a container that is *removed* (not
+  restarted) comes back with whichever Caddyfile the image was built with.
+- ufw allows 80/443 only; 5011/5012 are not allowed from outside, so Caddy is the
+  only door to the tunnel.
+
+Verified end to end: `https://skola.home.kg/` serves the portal, `/claim`
+redirects to `/enter`, `/enter` mints
+`https://skola.home.kg/guacamole/?token=…#/client/…`, and a browser there gets a
+session's desktop (the Guacamole WebSocket goes back through the same tunnel).
+
+**Security**: the URL is public and the portal has no login of its own — anyone
+with the link can take a free session. That is fine for a class link that is
+handed out and rotated; if it should not be, put basic auth or Cloudflare Access
+in front of it on the server (`Caddyfile`: `basicauth`), or stop the tunnel
+between lessons (`systemctl --user stop skola-tunnel`).
+
 ## A session is never root
 
 Three independent guarantees, because privilege creep in a container image is
