@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Zajednički folder
-Comment=Deljeni folder svih sesija (/mnt/pool)
+Name=Shared folder
+Comment=The folder every session shares (/mnt/pool)
 Exec=thunar /mnt/pool
 Icon=folder-remote
 Terminal=false

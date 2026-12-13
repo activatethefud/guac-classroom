@@ -9,11 +9,29 @@ student straight into a session.
 Built for the mixed case: half the class in a lab, half on Zoom, everyone in
 the same image within seconds, and every click logged.
 
+<p align="center">
+  <img src="docs/portal.png" alt="The portal: one button and the number of free sessions" width="420">
+  <img src="docs/queue.png" alt="No free session: position in the queue, entering by itself" width="420">
+</p>
+
+<p align="center">
+  <img src="docs/session.png" alt="A session: Nordic theme, Papirus icons, the lesson's launchers on the desktop" width="700">
+</p>
+
+<p align="center">
+  <img src="docs/pool.png" alt="The shared pool, open in Thunar inside a session" width="700">
+</p>
+
+The interface is in English. A student needs one thing: the URL. The button
+gives them a desktop with LibreOffice, GIMP and a Python IDE, and everything
+they save in `~/pool` is there in the next session too. All screenshots are
+from the running bench in `docs/`.
+
 ```
             ┌──────────────┐   /  /claim  /release  /status  /log
   student → │   portal     │  (Node, no deps) ── SQLite-free JSON state + JSONL log
             └──────┬───────┘
-                   │ 302 → /guacamole/#/?data=<sealed payload>
+                   │ 302 → /guacamole/?token=…#/client/<id>
             ┌──────▼───────┐        guacamole-auth-json: HMAC-SHA256 +
             │  Guacamole   │        AES-128-CBC(0 IV), 120 s expiry
             │   (guacd)    │
@@ -110,7 +128,7 @@ prepended (`docker/entrypoint-pool.sh`).
 |---|---|
 | **Theme** | [Nordic](https://github.com/EliverLara/Nordic) (GPL-3.0) from its GitHub release: GTK 3, GTK 4 **and xfwm4**, so title bars match the rest |
 | **Icons** | Papirus-Dark (`papirus-icon-theme`) |
-| **Wallpapers** | six NASA space images, public domain, vendored in `docker/wallpapers/` (credits there); one per session, `WALLPAPER=/usr/share/backgrounds/class/space-N.jpg` |
+| **Wallpapers** | six NASA space images, public domain, vendored in `docker/wallpapers/` (credits there), **dimmed to 42 % and softened** so the white icon labels read on every one; one per session, `WALLPAPER=/usr/share/backgrounds/class/space-N.jpg` |
 | **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
 
 All of it is written by `docker/session-look.sh` **before** the X session
@@ -191,7 +209,7 @@ network homes — Roadmap).
 
 - **Connection names must be ASCII.** Guacamole's client `btoa()`s the
   connection name; a `č` in `"Učenik 01"` throws `InvalidCharacterError` and
-  the page stays blank. Use `"Sesija 1"` in the payload, keep the human name in
+  the page stays blank. Use `"Session 1"` in the payload, keep the human name in
   the portal's UI.
 - **The Docker image's context path is `/guacamole/`** — the API is
   `/guacamole/api/tokens`, and links go to `/guacamole/#/?data=…`.
@@ -219,8 +237,8 @@ network homes — Roadmap).
 
   The path segment is **not** base64 of the name. Guacamole's router wants
   `base64url(<connection id> \x00 <type> \x00 <data source>)` — type `c` for a
-  connection, data source `json` here — i.e. `"Sesija 1"` becomes
-  `U2VzaWphIDEAYwBqc29u`. Base64 of the name alone leaves the client with no
+  connection, data source `json` here — i.e. `"Session 1"` becomes
+  `U2Vzc2lvbiAxAGMAanNvbg`. Base64 of the name alone leaves the client with no
   data source and the tunnel fails with *"an internal error has occurred within
   the Guacamole server"* (the log shows `GUAC_DATA_SOURCE=undefined&GUAC_ID=`).
   And `?token=` must be a real query parameter, not part of the fragment

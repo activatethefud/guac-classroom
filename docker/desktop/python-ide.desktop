@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 Name=Python IDE (Thonny)
-Comment=Python sa turtle grafikom i debagerom
+Comment=Python with turtle graphics, a shell and a step debugger
 Exec=thonny
 Icon=thonny
 Terminal=false

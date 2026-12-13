@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 Name=GIMP
-Comment=Obrada slika
+Comment=Image editing
 Exec=gimp
 Icon=gimp
 Terminal=false

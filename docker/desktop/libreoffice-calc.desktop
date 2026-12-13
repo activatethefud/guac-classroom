@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 Name=LibreOffice Calc
-Comment=Tabele: .xlsx, .ods
+Comment=Spreadsheets: .xlsx, .ods
 Exec=libreoffice --calc
 Icon=libreoffice-calc
 Terminal=false

@@ -76,7 +76,7 @@ setInterval(() => poll().catch(() => {}), 3000);
 
 /** The connection's name: ASCII only (see the README), and the client's link
  *  path once base64'd. */
-const connName = (s) => `Sesija ${s.id.slice(1)}`;
+const connName = (s) => `Session ${s.id.slice(1)}`;
 
 /** What one click asks Guacamole for: a user named after the claim (never a
  *  student's name, which is the portal's business) and exactly one connection. */
@@ -196,30 +196,30 @@ function home(token) {
   const queued = st.queue.find((w) => w.token === token);
   if (mine) {
     const [sid] = mine;
-    return page("Sesija", `<h1>Ti si u sesiji ${esc(sid.toUpperCase())}</h1>
-      <p>Tab sa sesijom je u drugom prozoru; ovo je samo status.</p>
-      <a class="btn" href="/enter?t=${token}">Nastavi →</a>
-      <a class="btn" style="background:#334155" href="/release?t=${token}">Oslobodi</a>`);
+    return page("Session", `<h1>You are in session ${esc(sid.toUpperCase())}</h1>
+      <p>The session is in its own tab; this page is just the status.</p>
+      <a class="btn" href="/enter?t=${token}">Resume →</a>
+      <a class="btn" style="background:#334155" href="/release?t=${token}">Release</a>`);
   }
   if (queued) return waiting(token);
   const freeCount = SESSIONS.length - Object.keys(st.claims).length;
-  return page("Uđi", `<h1>Slobodnih sesija: ${freeCount}/${SESSIONS.length}</h1>
-    <p>Klik uzima prvu slobodnu. Ako ih nema, čekaš u redu i ulaziš sam kad se oslobodi.</p>
-    <a class="btn" href="/claim?t=${token}">Uđi →</a>
-    <p class="muted">guacamole-auth-json: bez korisničkog imena i lozinke.</p>`);
+  return page("Enter", `<h1>Free sessions: ${freeCount}/${SESSIONS.length}</h1>
+    <p>The button takes the first free session. If none is free you join a queue and enter by yourself the moment one frees up.</p>
+    <a class="btn" href="/claim?t=${token}">Enter →</a>
+    <p class="muted">guacamole-auth-json: no username, no password, nothing to type.</p>`);
 }
 
 function waiting(token) {
   const i = st.queue.findIndex((w) => w.token === token);
   const pos = i + 1;
   return page(
-    "Čekanje",
+    "Waiting",
     `<meta http-equiv="refresh" content="3">
-     <h1>Nema slobodne sesije</h1>
+     <h1>No free session</h1>
      <div class="pos">${pos}</div>
-     <p>u redu — stranica se osvježava sama, ući ćeš automatski.</p>
-     <a class="btn" style="background:#334155" href="/leave?t=${token}">Odustani</a>
-     <p class="muted">${st.queue.length} na čekanju · ${SESSIONS.length} sesije</p>`,
+     <p>in the queue — this page refreshes itself and enters you automatically.</p>
+     <a class="btn" style="background:#334155" href="/leave?t=${token}">Leave the queue</a>
+     <p class="muted">${st.queue.length} waiting · ${SESSIONS.length} sessions</p>`,
   );
 }
 
@@ -281,8 +281,8 @@ http
         location = await broker(s, payload);
       } catch (e) {
         log({ action: "error", sid, token, ip, why: String(e.message ?? e) });
-        return send(502, page("Greška", `<h1>Guacamole ne odgovara</h1><p>${esc(e.message ?? e)}</p>
-          <a class="btn" href="/">Nazad</a>`));
+        return send(502, page("Error", `<h1>Guacamole is not responding</h1><p>${esc(e.message ?? e)}</p>
+          <a class="btn" href="/">Back</a>`));
       }
       log({ action: "enter", sid, token, ip });   // never the token itself
       return send(302, "", { location });
