@@ -197,9 +197,14 @@ network homes — Roadmap).
   /guacamole/?token=<authToken>#/client/<base64(connection name)>
   ```
 
-  A JSON-auth connection's identifier *is* its name, so the path segment is that
-  name base64'd (`"Sesija 1"` → `U2VzaWphIDE=`); `?token=` must be a real query
-  parameter, not part of the fragment (`#/client/x?token=` gets 403).
+  The path segment is **not** base64 of the name. Guacamole's router wants
+  `base64url(<connection id> \x00 <type> \x00 <data source>)` — type `c` for a
+  connection, data source `json` here — i.e. `"Sesija 1"` becomes
+  `U2VzaWphIDEAYwBqc29u`. Base64 of the name alone leaves the client with no
+  data source and the tunnel fails with *"an internal error has occurred within
+  the Guacamole server"* (the log shows `GUAC_DATA_SOURCE=undefined&GUAC_ID=`).
+  And `?token=` must be a real query parameter, not part of the fragment
+  (`#/client/x?token=` gets 403).
 
 ## Configuration
 

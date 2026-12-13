@@ -110,6 +110,21 @@ const seal = (payload) => {
 };
 
 /**
+ * The client identifier Guacamole's router expects (`#/client/<id>`): base64url
+ * of `<connection identifier>\x00<type>\x00<data source>`, where the type is
+ * "c" for a connection and a JSON-auth connection's identifier is its name.
+ * Base64 of the name alone is not enough: the client then has no data source
+ * ("GUAC_DATA_SOURCE=undefined") and the tunnel fails with
+ * "an internal error has occurred within the Guacamole server".
+ */
+const clientId = (connection, dataSource) =>
+  Buffer.from([connection, "c", dataSource].join("\u0000"), "utf8")
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+
+/**
  * Turn a sealed payload into the URL that opens *that connection*, not
  * Guacamole's home screen with its connections list (which is where a plain
  * `#/?data=` link lands once the browser already holds a session, and what a
@@ -129,10 +144,9 @@ async function broker(s, payload) {
     body: new URLSearchParams({ data }).toString(),
   });
   if (!r.ok) throw new Error(`guacamole answered ${r.status} to /api/tokens`);
-  const { authToken } = await r.json();
+  const { authToken, dataSource } = await r.json();
   if (!authToken) throw new Error("guacamole gave no authToken");
-  const ident = Buffer.from(connName(s), "utf8").toString("base64");
-  return `${GUAC}/?token=${encodeURIComponent(authToken)}#/client/${ident}`;
+  return `${GUAC}/?token=${encodeURIComponent(authToken)}#/client/${clientId(connName(s), dataSource ?? "json")}`;
 }
 
 /**
