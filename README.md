@@ -24,9 +24,12 @@ the same image within seconds, and every click logged.
 </p>
 
 The interface is in English. A student needs one thing: the URL. The button
-gives them a desktop with LibreOffice, GIMP and a Python IDE, and everything
-they save in `~/pool` is there in the next session too. All screenshots are
-from the running bench in `docs/`.
+gives them a desktop with LibreOffice, GIMP, Inkscape, Scratch and a Python IDE,
+and everything they save in `~/pool` is there in the next session too. All
+screenshots are from the running bench in `docs/`.
+
+**Live:** <https://skola.home.kg> — the stack runs here, in Docker; the server
+only points at it (see [Deployed](#deployed-https-skolahomekg)).
 
 ```
             ┌──────────────┐   /  /claim  /release  /status  /log
@@ -126,6 +129,20 @@ hashed: the portal's own login or a per-student PIN.
 
 The image keeps accetto's tini entrypoint and uid 1001; only a wrapper is
 prepended (`docker/entrypoint-pool.sh`).
+
+## Testing
+
+Two scripts, both without a browser (the first takes one session for a second,
+the second takes two):
+
+| script | what it proves |
+|---|---|
+| `scripts/smoke.sh` | the portal answers, `/status` is the expected JSON, a claim redirects to `/enter`, `/enter` mints a `/guacamole/?token=…#/client/…` link, the click log records it, and the claim is given back |
+| `scripts/occupancy-check.sh` | a **real TCP connection** to a session's VNC port makes the portal call that session busy, and a second claim then gets a different one — the invariant that keeps two students out of one desktop |
+
+For the UI, `scripts/shot.mjs URL OUT.png [WAIT_MS] [WIDTH]` renders a page in
+headless Chromium, writes a screenshot and prints the page's text and console
+errors — that is how the screenshots in `docs/` are made.
 
 ## The look
 

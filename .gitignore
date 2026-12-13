@@ -3,3 +3,4 @@ homes/
 pool.json
 events.jsonl
 *.log
+pool/
