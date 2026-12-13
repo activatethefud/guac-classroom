@@ -90,6 +90,24 @@ Three details decide whether a pool is honest or a toy:
 3. **It is FIFO.** A claim is granted only when you are the head of the queue,
    so a newcomer cannot jump ahead; the waiting page reloads `/claim` every 3 s
    and enters by itself. No refresh race, no "try again" button.
+4. **Only a desktop that is actually there is handed out.** One `docker ps` plus
+   one TCP connect per running session (cached for 2.5 s) says whether Xvnc is
+   *listening* — "running" is not enough, a container accepts VNC seconds later,
+   and that gap is exactly what a class hits at 8:00. A stopped or booting
+   session stays out of the pool, so a student queues instead of landing on an
+   error page.
+5. **The state file is written atomically** (`pool.json.tmp` + rename) and a
+   truncated one is not fatal at startup: a claim recorded before a crash is still
+   there after it.
+
+`N=60 scripts/race-check.sh` is the stampede test: sixty clicks at the same
+instant must produce twenty *distinct* sessions and forty places in the queue,
+and a session that is stopped must not be handed out. Current run:
+
+```
+ok: 60 clicks at once → 20 distinct sessions, 40 queued, no session twice
+ok: s1 stopped → not handed out (s2 got a different one)
+```
 
 ## The credential model
 
@@ -143,6 +161,7 @@ the second takes two):
 |---|---|
 | `scripts/smoke.sh` | the portal answers, `/status` is the expected JSON, a claim redirects to `/enter`, `/enter` mints a `/guacamole/?token=…#/client/…` link, the click log records it, and the claim is given back |
 | `scripts/occupancy-check.sh` | a **real TCP connection** to a session's VNC port makes the portal call that session busy, and a second claim then gets a different one — the invariant that keeps two students out of one desktop |
+| `scripts/race-check.sh` | the stampede: `N` claims at once give distinct sessions and queue the rest, and a stopped session is never handed out |
 
 For the UI, `scripts/shot.mjs URL OUT.png [WAIT_MS] [WIDTH]` renders a page in
 headless Chromium, writes a screenshot and prints the page's text and console

@@ -20,7 +20,8 @@
 //    itself (the waiting page reloads /claim every 3 s).
 import { createHmac, createCipheriv, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { execFile } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import net from "node:net";
+import { appendFileSync, readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 
 const KEY = Buffer.from(process.env.JSON_SECRET_KEY ?? "", "hex");
 if (KEY.length !== 16) throw new Error("JSON_SECRET_KEY must be 32 hex digits");
@@ -86,14 +87,73 @@ function noteAttempt(ip, ok) {
 
 // claims: session id -> { token, name, at, live }   (live: a TCP session exists)
 // queue:  [{ token, name, at }] in arrival order
-const st = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { claims: {}, queue: [] };
+// A truncated pool.json (a crash mid-write, a full disk) must not stop the
+// portal from booting: the claims are recoverable, the log is the truth.
+let st = { claims: {}, queue: [] };
+try {
+	if (existsSync(STATE)) st = JSON.parse(readFileSync(STATE, "utf8"));
+} catch (e) {
+	console.error(`pool: ${STATE} is unreadable (${e.message}); starting empty`);
+}
 st.claims ??= {};
 st.queue ??= [];
-const save = () => writeFileSync(STATE, JSON.stringify(st, null, 2));
+// Written to a temporary name and renamed: a reader (or a restart) never sees
+// half a file, so a claim written before a crash is still there after it.
+const save = () => {
+	const tmp = `${STATE}.tmp`;
+	writeFileSync(tmp, JSON.stringify(st, null, 2));
+	renameSync(tmp, STATE);
+};
 const log = (e) => appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), ...e }) + "\n");
 
 const sh = (cmd, args) =>
   new Promise((r) => execFile(cmd, args, { timeout: 4000 }, (err, out) => r(err ? "" : String(out))));
+
+/**
+ * Is this session's desktop actually there — container running *and* Xvnc
+ * listening? A container is "running" seconds before its VNC server accepts, and
+ * that gap is the one a class hits when everybody clicks at 8:00: the pool must
+ * not hand out a desktop whose screen cannot be reached yet, and must not hand out
+ * a stopped one at all.
+ *
+ * One `docker ps` for the whole fleet plus one TCP connect per running session,
+ * cached for a couple of seconds, so page refreshes do not hammer the daemon and
+ * pick() can stay synchronous.
+ */
+const fleet = new Map();   // id -> { state, ready }
+let fleetAt = 0;
+
+const portOpen = (host, port, ms = 800) =>
+  new Promise((resolve) => {
+    const sock = net.connect({ host, port });
+    const done = (v) => { sock.destroy(); resolve(v); };
+    sock.setTimeout(ms, () => done(false));
+    sock.once("connect", () => done(true));
+    sock.once("error", () => done(false));
+  });
+
+async function refreshFleet() {
+  if (Date.now() - fleetAt < 2500) return;
+  fleetAt = Date.now();
+  const out = await sh("docker", ["ps", "-a", "--format", "{{.Names}}\t{{.State}}"]);
+  const states = new Map();
+  for (const line of out.trim().split("\n")) {
+    const [name, state] = line.split("\t").map((x) => (x ?? "").trim());
+    if (name) states.set(name, state);
+  }
+  await Promise.all(
+    SESSIONS.map(async (s) => {
+      const state = states.get(s.container) ?? "missing";
+      const [host, port] = s.vnc.split(":");
+      const ready = state === "running" && (await portOpen(host, Number(port)));
+      fleet.set(s.id, { state, ready });
+    }),
+  );
+  fleet.set("admin", { state: states.get(ADMIN.container) ?? "missing", ready: true });
+}
+
+/** Ready to be handed out (the answer pick() uses). */
+const ready = (id) => fleet.get(id)?.ready === true;
 
 /**
  * Is anybody connected to this session's VNC port right now?
@@ -120,10 +180,13 @@ async function occupied(s) {
 }
 
 async function poll() {
+  await refreshFleet();
   await Promise.all(
     SESSIONS.map(async (s) => {
       const c = st.claims[s.id];
       if (!c) return;
+      // A container that is not running cannot be asked: keep the claim.
+      if (fleet.get(s.id)?.state !== "running") { c.live = true; return; }
       const live = await occupied(s);
       // Unknown (the container did not answer) counts as "in use": freeing a
       // session that somebody is sitting in is the bug this probe exists for.
@@ -241,6 +304,10 @@ async function broker(s, payload, conn = connName(s)) {
  */
 function pick(token, now) {
   for (const s of SESSIONS) {
+    // Running and accepting VNC, or it is not a session yet (a stopped or
+    // booting one stays out of the pool; the student queues instead of landing
+    // on an error page).
+    if (!ready(s.id)) continue;
     const c = st.claims[s.id];
     if (c && (c.live || now - c.at <= GRACE_MS)) continue;
     if (c) log({ action: "freed", sid: s.id, token: c.token, why: "grace over" });
@@ -287,7 +354,7 @@ function home(token) {
       <a class="btn" style="background:#334155" href="/release?t=${token}">Release</a>`);
   }
   if (queued) return waiting(token);
-  const freeCount = SESSIONS.length - Object.keys(st.claims).length;
+  const freeCount = SESSIONS.filter((s) => ready(s.id) && !st.claims[s.id]).length;
   return page("Enter", `<h1>Free sessions: ${freeCount}/${SESSIONS.length}</h1>
     <p>The button takes the first free session. If none is free you join a queue and enter by yourself the moment one frees up.</p>
     <a class="btn" href="/claim?t=${token}">Enter →</a>
@@ -418,8 +485,8 @@ http
         return send(401, page("Admin", `<h1>Wrong password</h1>
           <a class="btn" href="/admin">Try again</a>`));
       }
-      const running = await sh("docker", ["inspect", "-f", "{{.State.Status}}", ADMIN.container]);
-      if (running.trim() !== "running") {
+      await refreshFleet();
+      if (fleet.get("admin")?.state !== "running") {
         return send(503, page("Admin", `<h1>The admin desktop is not running</h1>
           <p><code>docker compose up -d admin</code> starts it.</p><a class="btn" href="/">Back</a>`));
       }
@@ -434,10 +501,16 @@ http
     }
 
     if (url.pathname === "/status") {
+      await refreshFleet();
       res.writeHead(200, { "content-type": "application/json" }).end(
         JSON.stringify(
           {
-            sessions: SESSIONS.map((s) => ({ id: s.id, claim: st.claims[s.id] ?? null })),
+            sessions: SESSIONS.map((s) => ({
+              id: s.id,
+              ready: ready(s.id),
+              state: fleet.get(s.id)?.state ?? "unknown",
+              claim: st.claims[s.id] ?? null,
+            })),
             queue: st.queue.map((w, i) => ({ pos: i + 1, token: w.token.slice(0, 8) })),
             you: {
               claim: Object.entries(st.claims).find(([_, c]) => c.token === token)?.[0] ?? null,

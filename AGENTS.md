@@ -36,6 +36,7 @@ Three moving parts that must agree:
 | `scripts/smoke.sh` | the checks that need no browser |
 | `scripts/occupancy-check.sh` | a real connection must show the session busy, and a second claim must get another one |
 | `scripts/admin-password.sh` | writes the admin session's scrypt hash to `.env` |
+| `scripts/race-check.sh` | the stampede: N simultaneous claims, distinct sessions, stopped sessions skipped |
 | `scripts/shot.mjs` | headless-Chromium screenshot + console errors, for UI changes |
 | `docs/*.png` | the README's screenshots: `portal`, `queue`, `session`, `pool`, `scratch` |
 | runtime, gitignored | `.env` (the secret), `pool.json` (claims + queue), `events.jsonl`, `homes/`, `pool/` |
@@ -58,42 +59,47 @@ Each one is here because breaking it fails in a way that is hard to see.
    time the tunnel needs to appear; do not replace this with a lease, because a
    closed tab must free the session by itself. `scripts/occupancy-check.sh`
    tests exactly this.
-3. **FIFO.** A claim is granted only to the head of the queue. The waiting page
+3. **`pick()` may only use the cached fleet.** It is synchronous by design, so
+   the readiness answer (`docker ps` + a TCP connect per session, every 2.5 s in
+   `refreshFleet()`) lives in a Map that `pick()` reads; never `await` there.
+   "Ready" means Xvnc is *listening* — a container is `running` seconds before
+   that, and handing such a session out is the 8:00 failure mode.
+4. **FIFO.** A claim is granted only to the head of the queue. The waiting page
    reloads `/claim` every 3 s; entry is automatic. Newcomers may not jump.
-4. **Connection names are ASCII.** Guacamole's client `btoa()`s the name; a
+5. **Connection names are ASCII.** Guacamole's client `btoa()`s the name; a
    `č` throws `InvalidCharacterError` and the page stays blank. Hence
    `Session N`, and human names stay in the portal only.
-5. **The client path is `base64url(<id> \x00 c \x00 <dataSource>)`** — e.g.
+6. **The client path is `base64url(<id> \x00 c \x00 <dataSource>)`** — e.g.
    `Session 1` → `U2Vzc2lvbiAxAGMAanNvbg`. Base64 of the name alone leaves the
    client without a data source (`GUAC_DATA_SOURCE=undefined`) and the tunnel
    dies with *"an internal error has occurred within the Guacamole server"*.
-6. **`?token=` is a real query parameter**, before the `#`: `/?token=…#/client/…`.
+7. **`?token=` is a real query parameter**, before the `#`: `/?token=…#/client/…`.
    Inside the fragment Guacamole answers `403`.
-7. **A session is never root.** `Dockerfile` ends `USER 1001`, compose pins
+8. **A session is never root.** `Dockerfile` ends `USER 1001`, compose pins
    `user: "1001:1001"`, and the entrypoint exits on uid 0. `CAP_SYS_ADMIN` is
    for the NFS mount only, and does not need root.
-8. **`/dockerstartup` belongs to uid 1001.** accetto's startup writes its logs
+9. **`/dockerstartup` belongs to uid 1001.** accetto's startup writes its logs
    there and normally starts as root just long enough to drop privileges; an
    image that starts as 1001 must own that directory (`chown -R 1001:1001`), or
    the container exits 0 in a restart loop with `vnc.log: Permission denied`.
-9. **Homes are bind mounts and must be seeded.** The image's entrypoint runs
+10. **Homes are bind mounts and must be seeded.** The image's entrypoint runs
    `mkdir $HOME/.config/tigervnc` without `-p`, so an empty home exits 0 in a
    loop. `make seed` fills only homes with no `.config`; to re-seed one, delete
    `homes/<id>` first.
-10. **The look is applied at every start, and only by `session-look.sh`.** It
+11. **The look is applied at every start, and only by `session-look.sh`.** It
     rewrites *every* `last-image` line (attribute order varies — a single
     sed on a fixed pattern once left a stale wallpaper winning), writes
     `xsettings.xml`, `xfwm4.xml` and `gtk-3.0`/`gtk-4.0` `settings.ini`, and
     copies the launchers into `~/Desktop`. Consequence: **after changing the
     image's theme, wallpapers or launchers, restart the sessions** — nothing is
     re-applied to a running desktop.
-11. **The interface is English** (the project's classroom is not, but the UI
+12. **The interface is English** (the project's classroom is not, but the UI
     is), and the portal's strings live in the `page(...)` calls in
     `portal.mjs` — no template files.
-12. **Nothing secret in git.** `JSON_SECRET_KEY` lives in `.env` (mode 600,
+13. **Nothing secret in git.** `JSON_SECRET_KEY` lives in `.env` (mode 600,
     gitignored) and in the Guacamole container's environment; it never goes into
     a log line (`enter` logs the claim, never the authToken or the payload).
-13. **No dependencies in the portal.** `node:http`, `node:crypto`,
+14. **No dependencies in the portal.** `node:http`, `node:crypto`,
     `node:child_process`, `node:fs` and `fetch`; Node 20+. Keep it that way —
     the whole point is `git clone && make portal`.
 
@@ -119,6 +125,7 @@ nfsd`, NixOS: `boot.kernelModules = [ "nfsd" ]`) and `POOL_NFS=nfs:/pool` in
 ```sh
 scripts/smoke.sh                                   # portal, /status, claim→enter→link, log
 scripts/occupancy-check.sh                         # a live connection marks the session busy
+N=60 scripts/race-check.sh                         # the 8:00 stampede, and a stopped session
 node scripts/shot.mjs "http://127.0.0.1:8091/" /tmp/portal.png 4000
 node scripts/shot.mjs "$(curl -s -o /dev/null -w '%{redirect_url}' -b token=dk \
   'http://127.0.0.1:8091/enter?t=dk')" /tmp/session.png 12000   # after a claim
