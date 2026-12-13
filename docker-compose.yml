@@ -39,6 +39,9 @@ services:
     container_name: class-s1
     restart: unless-stopped
     shm_size: 1g
+    # Belt and braces with the image's USER 1001: a session is never root.
+    # CAP_SYS_ADMIN is for mounting the NFS pool; it does not need uid 0.
+    user: "1001:1001"
     cap_add: [SYS_ADMIN]            # mounting the NFS pool
     environment:
       POOL_MOUNT: /mnt/pool

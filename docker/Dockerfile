@@ -24,5 +24,15 @@ RUN apt-get update \
 COPY entrypoint-pool.sh /usr/local/bin/entrypoint-pool.sh
 RUN chmod 755 /usr/local/bin/entrypoint-pool.sh
 
+# accetto's startup writes its logs into /dockerstartup (root-owned in the base
+# image, which is fine for it because it starts as root and drops). We never
+# start as root, so hand that directory to the desktop user instead.
+RUN chown -R 1001:1001 /dockerstartup
+
+# Back to the base image's desktop user: everything the session runs (Xvnc,
+# Xfce, LibreOffice, a shell in the file manager) is uid 1001 and never root.
+# apt above is the only step that needs root, and it is over.
+USER 1001
+
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint-pool.sh"]
 CMD ["/dockerstartup/startup.sh"]

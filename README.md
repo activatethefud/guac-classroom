@@ -104,9 +104,34 @@ hashed: the portal's own login or a per-student PIN.
 The image keeps accetto's tini entrypoint and uid 1001; only a wrapper is
 prepended (`docker/entrypoint-pool.sh`).
 
+## A session is never root
+
+Three independent guarantees, because privilege creep in a container image is
+easy:
+
+1. `docker/Dockerfile` installs as root and then `USER 1001` — the desktop user
+   of the base image. `pid 1`, `Xvnc`, `xfce4-session` and every app a student
+   starts run as `headless` (uid 1001).
+2. `docker-compose.yml` pins `user: "1001:1001"` on every session, so a future
+   image cannot silently bring root back.
+3. `docker/entrypoint-pool.sh` refuses to run at all as uid 0:
+   `refusing to run the desktop as root`.
+
+`CAP_SYS_ADMIN` is still there for mounting the NFS pool; a capability does not
+need uid 0.
+
+Check it from the host at any time:
+
+```sh
+docker exec -u 0 class-s1 ps -o user=,cmd= -C Xvnc,xfce4-session
+# headless  /usr/bin/Xvnc :1 -depth 24 …
+# headless  xfce4-session
+```
+
 ## The shared pool
 
-Every session sees the same directory at `/mnt/pool`:
+Every session sees the same directory at `/mnt/pool`, and `~/pool` is a link to
+it (made by the entrypoint), so it shows in the file manager and in `ls ~`:
 
 - **Bind mount** (`./pool` on the host): works everywhere, no kernel module, and
   the teacher reads/writes the same files. This is what a single-host setup
@@ -124,10 +149,23 @@ Every session sees the same directory at `/mnt/pool`:
   With `POOL_NFS` set, the entrypoint mounts it over the bind mount (20 tries,
   then falls back) so a storage problem never blocks a lesson.
 
-Because the pool is *shared*, one student can read another's files; the reason
-to want that is handouts and hand-ins. Per-student private state belongs in the
-home (`./homes/<id>`), which does **not** follow the student across pooled
-sessions — see Roadmap.
+Because the pool is *shared*, one student can read — and delete — another's
+files. That is the point of a pool (handouts in, hand-ins out) and it is also
+its risk: the directory is 0777, so treat it as a public classroom shelf. If you
+need private per-student space, that is a different feature: a directory per
+student (`~/pool/<student>`, best-effort identity from the portal's cookie) or
+one export per student.
+
+Note where each thing lives:
+
+| | Path | Follows |
+|---|---|---|
+| home | `./homes/<id>` → `/home/headless` | the **machine**: in a pool, a student gets a different one next click |
+| pool | `./pool` → `/mnt/pool`, `~/pool` | the **class**: every session, and the host, sees the same files |
+
+So course material and hand-ins belong in the pool; a student's own scratch work
+belongs in the home only if they will get the same session again (or if you add
+network homes — Roadmap).
 
 ## Landmines this repo already stepped on
 
@@ -143,6 +181,12 @@ sessions — see Roadmap.
   image runs as **uid 1001**, hence the `chown`.
 - **`VNC_PW=headless`** is the desktop image's default; `VNC_PASSWORD` in `.env`
   overrides what the portal sends.
+- **Starting as the desktop user needs `/dockerstartup` writable by it.** The
+  base image's startup writes `vnc.log` there and normally starts as root just
+  long enough to drop privileges; our image starts as 1001 from the first
+  instruction, so the Dockerfile `chown -R 1001:1001 /dockerstartup`. Without it
+  the container exits 0 in a restart loop with
+  `vnc_startup.rc: /dockerstartup/vnc.log: Permission denied`.
 - **`#/?data=…` opens Guacamole's connection list, not the session.** The
   payload authenticates, and once the browser already holds a session (a second
   click, a reload) the client ignores it and shows the home screen — which reads
