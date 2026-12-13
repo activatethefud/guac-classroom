@@ -1,5 +1,5 @@
 #!/bin/sh
-# What a session looks like: the light Arc theme and Papirus icons, a galaxy
+# What a session looks like: the light Arc theme and Papirus icons, a NASA photograph
 # wallpaper of its own, and the classroom's launchers on the desktop.
 #
 # Runs at every container start, before the X session, and only writes the
@@ -7,8 +7,8 @@
 # an image change picks the new look up too.
 set -u
 
-WP=${WALLPAPER:-/usr/share/backgrounds/class/galaxy-1.jpg}
-[ -f "$WP" ] || WP=/usr/share/backgrounds/class/galaxy-1.jpg
+WP=${WALLPAPER:-/usr/share/backgrounds/class/mars.jpg}
+[ -f "$WP" ] || WP=/usr/share/backgrounds/class/mars.jpg
 CONF="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 mkdir -p "$CONF" "$HOME/Desktop"
 

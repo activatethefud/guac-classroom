@@ -27,7 +27,7 @@ Three moving parts that must agree:
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
 | `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Shared folder) |
-| `docker/wallpapers/` | four galaxy images (property of the US government, `CREDITS.md`), lifted and hazed for label legibility under the light theme; no star fields |
+| `docker/wallpapers/` | four NASA photographs (Mars, Jupiter, the Sun, the Moon; public domain, `CREDITS.md`), lifted and hazed for label legibility under the light theme, plus a white gradient over the icon column — no star fields, and a bright single subject per picture |
 | `seed-homes.sh` | copies the image's `/home/headless` into `./homes/<id>` when that home has no `.config` yet |
 | `sessions.json` | the sessions the portal hands out: `id`, `container`, `vnc` (`host:port`) |
 | `Makefile` | `key`, `up` (build+seed+compose), `seed`, `nfs`, `portal`, `status`, `log`, `down` |
