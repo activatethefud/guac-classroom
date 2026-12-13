@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=LibreOffice Calc
+Comment=Tabele: .xlsx, .ods
+Exec=libreoffice --calc
+Icon=libreoffice-calc
+Terminal=false
+Categories=Education;
+StartupNotify=true

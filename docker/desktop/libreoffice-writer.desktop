@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=LibreOffice Writer
+Comment=Dokumenti: .docx, .odt, .pdf
+Exec=libreoffice --writer
+Icon=libreoffice-writer
+Terminal=false
+Categories=Education;
+StartupNotify=true

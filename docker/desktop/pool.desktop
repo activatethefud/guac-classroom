@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Zajednički folder
+Comment=Deljeni folder svih sesija (/mnt/pool)
+Exec=thunar /mnt/pool
+Icon=folder-remote
+Terminal=false
+Categories=Education;
+StartupNotify=true

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=LibreOffice Impress
+Comment=Prezentacije: .pptx, .odp
+Exec=libreoffice --impress
+Icon=libreoffice-impress
+Terminal=false
+Categories=Education;
+StartupNotify=true

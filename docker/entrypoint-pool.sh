@@ -46,4 +46,8 @@ ls -ld "$mnt" 2>/dev/null
 # and ~/pool is a link to it so it shows up in the file manager and `ls ~`.
 ln -sfn "$mnt" "$HOME/pool" 2>/dev/null || true
 
+# The look (theme, wallpaper, desktop launchers) goes on last, so ~/pool exists
+# for the launcher that points at it.
+/usr/local/bin/session-look.sh
+
 exec "$@"

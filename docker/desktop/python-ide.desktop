@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Python IDE (Thonny)
+Comment=Python sa turtle grafikom i debagerom
+Exec=thonny
+Icon=thonny
+Terminal=false
+Categories=Education;
+StartupNotify=true

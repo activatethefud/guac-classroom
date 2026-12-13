@@ -56,7 +56,7 @@ Three details decide whether a pool is honest or a toy:
 2. **Occupancy is the guest's, not the click's.** A session is "in use" while
    guacd has an established TCP connection to its VNC port
    (`ss -tn state established` inside the container). A click only *reserves*
-   it for `GRACE_MS` (25 s), the time that connection needs to appear. So a
+   it for `GRACE_MS` (45 s), the time that connection needs to appear. So a
    closed tab, a crash or a dropped network frees the session within one poll —
    there is no lease to rot, and no "phantom busy" all lesson.
 3. **It is FIFO.** A claim is granted only when you are the head of the queue,
@@ -103,6 +103,26 @@ hashed: the portal's own login or a per-student PIN.
 
 The image keeps accetto's tini entrypoint and uid 1001; only a wrapper is
 prepended (`docker/entrypoint-pool.sh`).
+
+## The look
+
+| What | Where it comes from |
+|---|---|
+| **Theme** | [Nordic](https://github.com/EliverLara/Nordic) (GPL-3.0) from its GitHub release: GTK 3, GTK 4 **and xfwm4**, so title bars match the rest |
+| **Icons** | Papirus-Dark (`papirus-icon-theme`) |
+| **Wallpapers** | six NASA space images, public domain, vendored in `docker/wallpapers/` (credits there); one per session, `WALLPAPER=/usr/share/backgrounds/class/space-N.jpg` |
+| **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
+
+All of it is written by `docker/session-look.sh` **before** the X session
+starts, so it is deterministic and needs no running D-Bus: `xsettings.xml`
+(GTK + icon theme), `xfwm4.xml` (window manager), `gtk-3.0`/`gtk-4.0`
+`settings.ini` (for apps that prefer the file to XSETTINGS), the wallpaper in
+`xfce4-desktop.xml` (every `last-image` line, whatever the attribute order), and
+the launchers. It runs at every start, so an existing bind-mounted home picks a
+new look up too.
+
+Changing a session's wallpaper is one line in `docker-compose.yml`; the pictures
+are already in the image (space-1 … space-6).
 
 ## A session is never root
 

@@ -25,7 +25,7 @@ const KEY = Buffer.from(process.env.JSON_SECRET_KEY ?? "", "hex");
 if (KEY.length !== 16) throw new Error("JSON_SECRET_KEY must be 32 hex digits");
 const GUAC = process.env.GUAC_URL ?? "http://127.0.0.1:8090/guacamole";
 const PORT = Number(process.env.PORT ?? 8091);
-const GRACE_MS = Number(process.env.GRACE_MS ?? 25_000);
+const GRACE_MS = Number(process.env.GRACE_MS ?? 45_000);
 const LOG = new URL("./events.jsonl", import.meta.url).pathname;
 const STATE = new URL("./pool.json", import.meta.url).pathname;
 
