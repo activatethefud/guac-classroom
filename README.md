@@ -52,7 +52,7 @@ only points at it (see [Deployed](#deployed-https-skolahomekg)).
 ```sh
 cp .env.example .env && make key     # a random 128-bit JSON_SECRET_KEY
 make up                              # build the desktop image, seed homes, start everything
-make portal                          # http://127.0.0.1:8091/  — the button
+make portal                          # starts the portal container, http://127.0.0.1:8091/  — the button
 make status                          # who holds what, and the queue
 make log                             # the click log
 make down                            # stop it all
@@ -180,13 +180,13 @@ lives on the server. The server only points at it:
                                         └─▶ guacd ─▶ VNC ─▶ the sessions
 ```
 
-**Here** (both are systemd *user* units; `Linger=yes`, so they come back at boot
-without a login):
+**Here** (the frontend is a container like the rest; only the tunnel is a systemd
+*user* unit — `Linger=yes`, so it comes back at boot without a login):
 
 | unit | what |
 |---|---|
 | `skola-tunnel.service` | `autossh -M 0 -N -R 127.0.0.1:5011:127.0.0.1:8091 -R 127.0.0.1:5012:127.0.0.1:8090 ubuntu@computer.home.kg`, key `~/.ssh/skola_tunnel` (installed on the server with `no-pty,no-agent-forwarding,no-X11-forwarding` and `permitlisten`), keepalives every 30 s, `Restart=always` |
-| `guac-portal.service` | `node portal.mjs` with `PORT=8091` and **`GUAC_URL=https://skola.home.kg/guacamole`** — the public base, or the browser would look for Guacamole on the student's own machine |
+| `portal` (a **compose service**, `class-portal`) | build from `docker/portal.Dockerfile`: `node portal.mjs` with `PORT=8091`, `HOST=0.0.0.0` (a published port never reaches a container's loopback) and **`GUAC_URL=https://skola.home.kg/guacamole`** — the public base, or the browser would look for Guacamole on the student's own machine. It reads `./sessions.json` and writes `./state/{pool.json,events.jsonl}`; the docker socket is mounted so it can ask whether a session's container runs and whether its VNC port has a connection |
 
 **There** (130.162.39.105, Ubuntu, Caddy in a container on host networking):
 

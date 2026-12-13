@@ -4,3 +4,5 @@ pool.json
 events.jsonl
 *.log
 pool/
+state/
+state/

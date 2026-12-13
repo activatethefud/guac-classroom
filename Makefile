@@ -20,16 +20,16 @@ nfs:            ## the pool over NFS instead of the bind mount (needs: sudo modp
 seed:           ## copy the image's home into ./homes/<id> where it is missing
 	./seed-homes.sh $(SESSIONS)
 
-down:           ## stop everything, including the portal
-	-@pkill -f '^node portal\.mjs$$' || true
+down:           ## stop everything, the portal included
 	docker compose down
 
-portal:         ## the one button + queue, http://127.0.0.1:8091/
+portal:         ## the one button + queue, http://127.0.0.1:8091/ (the container)
 	@[ -f .env ] || { echo "no .env: run make key"; exit 1; }
-	set -a; . ./.env; set +a; node portal.mjs
+	docker compose up -d portal
+	docker compose logs -f portal
 
 status:         ## who holds which session, and the queue
 	@curl -s http://127.0.0.1:8091/status || echo "(portal is not running)"
 
-log:            ## the click log, newest last
-	@tail -n 20 events.jsonl 2>/dev/null || echo "(no events yet)"
+log:            ## the click log, newest last (written by the portal container)
+	@tail -n 20 state/events.jsonl 2>/dev/null || echo "(no events yet)"

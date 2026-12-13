@@ -22,6 +22,8 @@ Three moving parts that must agree:
 | Path | What it is |
 |---|---|
 | `portal.mjs` | the whole portal: allocation, queue, pages, minting, logging, `/status`, `/log` |
+| `docker/portal.Dockerfile` | the portal's image (`node:22-alpine` + `docker-cli`); the build context is the repo root, and `.dockerignore` keeps homes/, pool/ and docs/ out of it |
+| `state/` | what the portal writes: `pool.json` (claims + queue) and `events.jsonl` (the click log); gitignored |
 | `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s20` (explicit, one `container_name` each), the optional `nfs` profile |
 | `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
@@ -166,18 +168,23 @@ up; `docker logs` of a session shows the startup's own errors.
    "class-s21", "vnc": "s21:5901" }`.
 3. `make seed && make up` — `SESSIONS` in the Makefile lists what to seed, keep
    it in step.
-4. Restart the portal (`systemctl --user restart guac-portal`): it reads
-   `sessions.json` once, at startup.
+4. Restart the portal (`docker compose up -d --force-recreate portal`): it
+   reads `sessions.json` once, at startup.
 5. Watch the memory: twenty idle sessions are ~2.7 GB; `mem_limit: 1g` is a
    limit, not a reservation, and the pool ignores containers that are stopped, so
    `docker compose stop sN` is the cheap way to shrink a class.
 
 ## Where it runs
 
-Everything is **here**, in Docker; the remote server only points at it. Two
-systemd user units on this machine (`Linger=yes`) carry it: `skola-tunnel`
-(autossh, `-R 5011:8091 -R 5012:8090` to `ubuntu@computer.home.kg`) and
-`guac-portal` (node, `GUAC_URL=https://skola.home.kg/guacamole`). The server
+Everything is **here**, in Docker, including the frontend: `docker compose up -d`
+brings up guacd, guacamole, the `portal` (class-portal) and the sessions. Only
+the tunnel is a systemd *user* unit on this machine (`Linger=yes`):
+`skola-tunnel` (autossh, `-R 5011:8091 -R 5012:8090` to
+`ubuntu@computer.home.kg`). The portal listens on `0.0.0.0:8091` **inside** its
+container — a published port never reaches a container's loopback — and compose
+publishes it on `127.0.0.1:8091` only. It needs `/var/run/docker.sock` for its
+two questions (is the session's container running? does its VNC port have an
+established connection?) and nothing else of the host. The server
 (130.162.39.105) runs Caddy in a container on host networking; its Caddyfile
 lives *inside* that container, so reload it there and keep
 `/home/ubuntu/caddy_config/Caddyfile` as the reference. The portal is public and

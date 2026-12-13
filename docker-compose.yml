@@ -28,6 +28,37 @@ services:
       - "127.0.0.1:8090:8080"   # behind Caddy/nginx in production; see README
     networks: [guacnet]
 
+  # The frontend: the portal that hands out sessions. It runs here, in compose,
+  # like everything else — no systemd unit — and it talks to the sessions only
+  # through the docker socket (is this container running? does its VNC port have
+  # an established connection?).
+  portal:
+    build:
+      context: .
+      dockerfile: docker/portal.Dockerfile
+    image: guac-classroom/portal:latest
+    container_name: class-portal
+    restart: unless-stopped
+    depends_on: [guacd, guacamole]
+    environment:
+      PORT: 8091
+      HOST: 0.0.0.0     # inside the container; compose publishes it on 127.0.0.1 only
+      # The *public* Guacamole base: the browser is redirected there, so it must
+      # be the domain, not 127.0.0.1 — otherwise a student's browser would look
+      # for Guacamole on their own machine.
+      GUAC_URL: ${GUAC_URL:-https://skola.home.kg/guacamole}
+      VNC_PASSWORD: ${VNC_PASSWORD:-headless}
+      JSON_SECRET_KEY: ${JSON_SECRET_KEY:?set it in .env (make key)}
+      STATE_DIR: /state
+      SESSIONS_FILE: /app/sessions.json
+    volumes:
+      - ./state:/state                          # pool.json + events.jsonl
+      - ./sessions.json:/app/sessions.json:ro   # which sessions exist
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "127.0.0.1:8091:8091"   # the tunnel forwards this; Caddy fronts it
+    networks: [guacnet]
+
   # One desktop per session: twenty, from the classroom image (docker/Dockerfile:
   # LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp). container_name is
   # fixed so the portal does not depend on the compose project's generated name,

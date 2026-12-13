@@ -1,0 +1,6 @@
+# The portal's build context is the repository root, and only two files are
+# needed. Without this the context would carry homes/ (twenty students' homes),
+# pool/ (their shared files) and docs/ into every build.
+*
+!portal.mjs
+!sessions.json

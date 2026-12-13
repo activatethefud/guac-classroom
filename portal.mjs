@@ -5,7 +5,7 @@
 // nothing is typed and no password reaches the browser.
 //
 //   node portal.mjs        env: JSON_SECRET_KEY, GUAC_URL, PORT, SESSIONS,
-//                          VNC_PASSWORD, GRACE_MS
+//                          VNC_PASSWORD, GRACE_MS, STATE_DIR, SESSIONS_FILE
 //
 // Three things make the pool honest, and each is a place the naive version
 // breaks:
@@ -26,14 +26,22 @@ const KEY = Buffer.from(process.env.JSON_SECRET_KEY ?? "", "hex");
 if (KEY.length !== 16) throw new Error("JSON_SECRET_KEY must be 32 hex digits");
 const GUAC = process.env.GUAC_URL ?? "http://127.0.0.1:8090/guacamole";
 const PORT = Number(process.env.PORT ?? 8091);
+// Loopback when run from the checkout; 0.0.0.0 inside the container, where a
+// published port reaches the container interface and never its loopback. Compose
+// publishes 127.0.0.1:8091, so the host is still the only one that can reach it.
+const HOST = process.env.HOST ?? "127.0.0.1";
 const GRACE_MS = Number(process.env.GRACE_MS ?? 45_000);
-const LOG = new URL("./events.jsonl", import.meta.url).pathname;
-const STATE = new URL("./pool.json", import.meta.url).pathname;
+// Where the two files it writes live: next to the script when run from the
+// checkout, /state in the container (docker-compose.yml mounts ./state there),
+// so the claims and the click log survive a container being recreated.
+const STATE_DIR = process.env.STATE_DIR ?? new URL(".", import.meta.url).pathname;
+const LOG = `${STATE_DIR.replace(/\/$/, "")}/events.jsonl`;
+const STATE = `${STATE_DIR.replace(/\/$/, "")}/pool.json`;
 
 // What the sessions are: id (a card's and the link's), the container to ask
 // about, and the VNC address guacd should reach (a compose service name and
 // the image's port). sessions.example.json is the shape.
-const SESSIONS_FILE = new URL("./sessions.json", import.meta.url).pathname;
+const SESSIONS_FILE = process.env.SESSIONS_FILE ?? new URL("./sessions.json", import.meta.url).pathname;
 const SESSIONS = process.env.SESSIONS
   ? JSON.parse(process.env.SESSIONS)
   : JSON.parse(readFileSync(SESSIONS_FILE, "utf8"));
@@ -341,4 +349,4 @@ http
     }
     res.writeHead(404).end("not found");
   })
-  .listen(PORT, "127.0.0.1", () => console.log(`pool: http://127.0.0.1:${PORT}/   guacamole: ${GUAC}`));
+  .listen(PORT, HOST, () => console.log(`pool: http://${HOST}:${PORT}/   guacamole: ${GUAC}`));
