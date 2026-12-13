@@ -45,8 +45,8 @@ services:
     cap_add: [SYS_ADMIN]            # mounting the NFS pool
     environment:
       POOL_MOUNT: /mnt/pool
-      # One space wallpaper per session (wallpapers/CREDITS.md).
-      WALLPAPER: /usr/share/backgrounds/class/space-1.jpg
+      # One galaxy wallpaper per session (wallpapers/CREDITS.md).
+      WALLPAPER: /usr/share/backgrounds/class/galaxy-1.jpg
       # nfs:/pool once the host has nfsd loaded (see README); empty means
       # "use the bind mount below", which is the same directory.
       POOL_NFS: ${POOL_NFS:-}
@@ -60,7 +60,7 @@ services:
     container_name: class-s2
     environment:
       POOL_MOUNT: /mnt/pool
-      WALLPAPER: /usr/share/backgrounds/class/space-2.jpg
+      WALLPAPER: /usr/share/backgrounds/class/galaxy-2.jpg
     volumes:
       - ./homes/s2:/home/headless
       - ./pool:/mnt/pool
@@ -70,7 +70,7 @@ services:
     container_name: class-s3
     environment:
       POOL_MOUNT: /mnt/pool
-      WALLPAPER: /usr/share/backgrounds/class/space-3.jpg
+      WALLPAPER: /usr/share/backgrounds/class/galaxy-3.jpg
     volumes:
       - ./homes/s3:/home/headless
       - ./pool:/mnt/pool

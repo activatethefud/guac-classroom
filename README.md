@@ -128,7 +128,7 @@ prepended (`docker/entrypoint-pool.sh`).
 |---|---|
 | **Theme** | [Arc](https://github.com/jnsh/arc-theme) light (GPL-3.0), from Ubuntu's `arc-theme`: GTK 2, GTK 3 **and xfwm4**, so the title bars match the rest |
 | **Icons** | Papirus (`papirus-icon-theme`) |
-| **Wallpapers** | six NASA space images, public domain, vendored in `docker/wallpapers/` (credits there), **lifted and hazed** (bright, desaturated, softly blurred) so the dark icon labels of a light theme read on every one; one per session, `WALLPAPER=/usr/share/backgrounds/class/space-N.jpg` |
+| **Wallpapers** | **four galaxy images** (Andromeda, Sombrero, Whirlpool, Pinwheel), NASA public domain, vendored in `docker/wallpapers/` (credits there), **lifted and hazed** (bright, desaturated, softly blurred) so the dark icon labels of a light theme read on every one; one per session, `WALLPAPER=/usr/share/backgrounds/class/galaxy-N.jpg` |
 | **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
 
 All of it is written by `docker/session-look.sh` **before** the X session
@@ -140,7 +140,7 @@ the launchers. It runs at every start, so an existing bind-mounted home picks a
 new look up too.
 
 Changing a session's wallpaper is one line in `docker-compose.yml`; the pictures
-are already in the image (space-1 … space-6).
+are already in the image (galaxy-1 … galaxy-4).
 
 ## A session is never root
 

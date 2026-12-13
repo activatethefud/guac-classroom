@@ -1,5 +1,5 @@
 #!/bin/sh
-# What a session looks like: the light Arc theme and Papirus icons, a space
+# What a session looks like: the light Arc theme and Papirus icons, a galaxy
 # wallpaper of its own, and the classroom's launchers on the desktop.
 #
 # Runs at every container start, before the X session, and only writes the
@@ -7,8 +7,8 @@
 # an image change picks the new look up too.
 set -u
 
-WP=${WALLPAPER:-/usr/share/backgrounds/class/space-1.jpg}
-[ -f "$WP" ] || WP=/usr/share/backgrounds/class/space-1.jpg
+WP=${WALLPAPER:-/usr/share/backgrounds/class/galaxy-1.jpg}
+[ -f "$WP" ] || WP=/usr/share/backgrounds/class/galaxy-1.jpg
 CONF="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 mkdir -p "$CONF" "$HOME/Desktop"
 
@@ -50,7 +50,10 @@ if [ -f "$CONF/xfce4-desktop.xml" ] && grep -q last-image "$CONF/xfce4-desktop.x
 	# One sed per line that carries the property, whatever the attribute order:
 	# a file with several monitors/workspaces (and values from an older look)
 	# ends up all on $WP.
-	sed -i "/last-image/s/value=\"[^\"]*\"/value=\"$WP\"/" "$CONF/xfce4-desktop.xml"
+	# '|' as the delimiter: the wallpaper is a path, so '/' cannot be one.
+	sed -i "/last-image/s|value=\"[^\"]*\"|value=\"$WP\"|" "$CONF/xfce4-desktop.xml"
+	grep -q "$WP" "$CONF/xfce4-desktop.xml" ||
+		echo "look: could not set the wallpaper to $WP" >&2
 else
 	cat > "$CONF/xfce4-desktop.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
