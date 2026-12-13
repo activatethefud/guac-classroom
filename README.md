@@ -181,11 +181,12 @@ lives on the server. The server only points at it:
 ```
 
 **Here** (the frontend is a container like the rest; only the tunnel is a systemd
-*user* unit — `Linger=yes`, so it comes back at boot without a login):
+*user* unit — `Linger=yes` + `enabled`, so it comes back at boot without a login
+and stays up by itself):
 
 | unit | what |
 |---|---|
-| `skola-tunnel.service` | `autossh -M 0 -N -R 127.0.0.1:5011:127.0.0.1:8091 -R 127.0.0.1:5012:127.0.0.1:8090 ubuntu@computer.home.kg`, key `~/.ssh/skola_tunnel` (installed on the server with `no-pty,no-agent-forwarding,no-X11-forwarding` and `permitlisten`), keepalives every 30 s, `Restart=always` |
+| `skola-tunnel.service` | `autossh -M 0 -N -R 127.0.0.1:5011:127.0.0.1:8091 -R 127.0.0.1:5012:127.0.0.1:8090 ubuntu@computer.home.kg`, key `~/.ssh/skola_tunnel` (installed on the server with `no-pty,no-agent-forwarding,no-X11-forwarding` and `permitlisten`). **Enabled, lingering, and meant to stay up**: keepalives every 15 s (3 misses ≈ 45 s to notice a dead link), `ExitOnForwardFailure=yes`, `Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=0` — it is safe to leave running when nothing is using it, and the domain answers `502` only while its forwards are gone |
 | `portal` (a **compose service**, `class-portal`) | build from `docker/portal.Dockerfile`: `node portal.mjs` with `PORT=8091`, `HOST=0.0.0.0` (a published port never reaches a container's loopback) and **`GUAC_URL=https://skola.home.kg/guacamole`** — the public base, or the browser would look for Guacamole on the student's own machine. It reads `./sessions.json` and writes `./state/{pool.json,events.jsonl}`; the docker socket is mounted so it can ask whether a session's container runs and whether its VNC port has a connection |
 
 **There** (130.162.39.105, Ubuntu, Caddy in a container on host networking):
@@ -212,7 +213,8 @@ session's desktop (the Guacamole WebSocket goes back through the same tunnel).
 with the link can take a free session. That is fine for a class link that is
 handed out and rotated; if it should not be, put basic auth or Cloudflare Access
 in front of it on the server (`Caddyfile`: `basicauth`), or stop the tunnel
-between lessons (`systemctl --user stop skola-tunnel`).
+between lessons (`systemctl --user stop skola-tunnel` — it is meant to run
+otherwise; `systemctl --user start skola-tunnel` brings it back, no root).
 
 ## Twenty sessions, and what they cost
 

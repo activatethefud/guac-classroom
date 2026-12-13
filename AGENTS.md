@@ -178,7 +178,8 @@ up; `docker logs` of a session shows the startup's own errors.
 
 Everything is **here**, in Docker, including the frontend: `docker compose up -d`
 brings up guacd, guacamole, the `portal` (class-portal) and the sessions. Only
-the tunnel is a systemd *user* unit on this machine (`Linger=yes`):
+the tunnel is a systemd *user* unit on this machine (`Linger=yes`, enabled, and
+intended to always be up — autossh + `Restart=always` + no start limit):
 `skola-tunnel` (autossh, `-R 5011:8091 -R 5012:8090` to
 `ubuntu@computer.home.kg`). The portal listens on `0.0.0.0:8091` **inside** its
 container — a published port never reaches a container's loopback — and compose
