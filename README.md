@@ -15,7 +15,7 @@ the same image within seconds, and every click logged.
 </p>
 
 <p align="center">
-  <img src="docs/session.png" alt="A session: Nordic theme, Papirus icons, the lesson's launchers on the desktop" width="700">
+  <img src="docs/session.png" alt="A session: the light Arc theme, Papirus icons, the lesson's launchers on the desktop" width="700">
 </p>
 
 <p align="center">
@@ -126,9 +126,9 @@ prepended (`docker/entrypoint-pool.sh`).
 
 | What | Where it comes from |
 |---|---|
-| **Theme** | [Nordic](https://github.com/EliverLara/Nordic) (GPL-3.0) from its GitHub release: GTK 3, GTK 4 **and xfwm4**, so title bars match the rest |
-| **Icons** | Papirus-Dark (`papirus-icon-theme`) |
-| **Wallpapers** | six NASA space images, public domain, vendored in `docker/wallpapers/` (credits there), **dimmed to 42 % and softened** so the white icon labels read on every one; one per session, `WALLPAPER=/usr/share/backgrounds/class/space-N.jpg` |
+| **Theme** | [Arc](https://github.com/jnsh/arc-theme) light (GPL-3.0), from Ubuntu's `arc-theme`: GTK 2, GTK 3 **and xfwm4**, so the title bars match the rest |
+| **Icons** | Papirus (`papirus-icon-theme`) |
+| **Wallpapers** | six NASA space images, public domain, vendored in `docker/wallpapers/` (credits there), **lifted and hazed** (bright, desaturated, softly blurred) so the dark icon labels of a light theme read on every one; one per session, `WALLPAPER=/usr/share/backgrounds/class/space-N.jpg` |
 | **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
 
 All of it is written by `docker/session-look.sh` **before** the X session

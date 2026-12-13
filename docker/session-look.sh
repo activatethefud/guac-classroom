@@ -1,5 +1,5 @@
 #!/bin/sh
-# What a session looks like: the Nordic theme and Papirus icons, a space
+# What a session looks like: the light Arc theme and Papirus icons, a space
 # wallpaper of its own, and the classroom's launchers on the desktop.
 #
 # Runs at every container start, before the X session, and only writes the
@@ -18,8 +18,8 @@ cat > "$CONF/xsettings.xml" <<EOF
 
 <channel name="xsettings" version="1.0">
   <property name="Net" type="empty">
-    <property name="ThemeName" type="string" value="Nordic-bluish-accent"/>
-    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+    <property name="ThemeName" type="string" value="Arc"/>
+    <property name="IconThemeName" type="string" value="Papirus"/>
   </property>
   <property name="Xft" type="empty">
     <property name="Antialias" type="int" value="1"/>
@@ -35,7 +35,7 @@ cat > "$CONF/xfwm4.xml" <<EOF
 
 <channel name="xfwm4" version="1.0">
   <property name="general" type="empty">
-    <property name="theme" type="string" value="Nordic-bluish-accent"/>
+    <property name="theme" type="string" value="Arc"/>
     <property name="title_alignment" type="string" value="center"/>
     <property name="button_layout" type="string" value="O|HMC"/>
     <property name="double_click_action" type="string" value="maximize"/>
@@ -77,9 +77,9 @@ mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
 for d in gtk-3.0 gtk-4.0; do
 	cat > "$HOME/.config/$d/settings.ini" <<EOF
 [Settings]
-gtk-theme-name=Nordic-bluish-accent
-gtk-icon-theme-name=Papirus-Dark
-gtk-application-prefer-dark-theme=1
+gtk-theme-name=Arc
+gtk-icon-theme-name=Papirus
+gtk-application-prefer-dark-theme=0
 gtk-font-name=Carlito 10
 EOF
 done

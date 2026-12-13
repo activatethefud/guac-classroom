@@ -23,11 +23,11 @@ Three moving parts that must agree:
 |---|---|
 | `portal.mjs` | the whole portal: allocation, queue, pages, minting, logging, `/status`, `/log` |
 | `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s3`, the optional `nfs` profile |
-| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Thonny/tkinter, Papirus, Nordic, `nfs-common`; ends `USER 1001` |
+| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Thonny/tkinter, Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
 | `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Shared folder) |
-| `docker/wallpapers/` | six NASA images (property of the US government, `CREDITS.md`), dimmed for label legibility |
+| `docker/wallpapers/` | six NASA images (property of the US government, `CREDITS.md`), lifted and hazed for label legibility under the light theme |
 | `seed-homes.sh` | copies the image's `/home/headless` into `./homes/<id>` when that home has no `.config` yet |
 | `sessions.json` | the sessions the portal hands out: `id`, `container`, `vnc` (`host:port`) |
 | `Makefile` | `key`, `up` (build+seed+compose), `seed`, `nfs`, `portal`, `status`, `log`, `down` |
@@ -140,7 +140,7 @@ up; `docker logs` of a session shows the startup's own errors.
 | Session restarts with `mkdir: cannot create directory '/home/headless/.config/tigervnc'` | unseeded bind-mounted home | invariant 9 |
 | A session looks busy with nobody in it | detector/grace mismatch — check the poller's `docker exec … ss` line | invariant 2 |
 | Theme/launchers/wallpaper did not change | the container was not restarted after the image change | invariant 10 |
-| White panels despite a dark theme | an older look left `gtk-3.0/settings.ini` behind | `session-look.sh` writes it every start |
+| Panels keep an old colour after a theme change | an older look left `gtk-3.0/settings.ini` behind | `session-look.sh` writes it every start |
 | `class-nfs` restarts instantly | host has no `nfsd` module | `sudo modprobe nfsd`, then `make nfs` |
 | Student bounced back to the portal after clicking | the tunnel took longer than `GRACE_MS` | raise `GRACE_MS` |
 
