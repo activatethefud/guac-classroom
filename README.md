@@ -19,7 +19,8 @@ the same image within seconds, and every click logged.
 </p>
 
 <p align="center">
-  <img src="docs/pool.png" alt="The shared pool, open in Thunar inside a session" width="700">
+  <img src="docs/pool.png" alt="The shared pool, open in Thunar inside a session" width="440">
+  <img src="docs/scratch.png" alt="Scratch (TurboWarp), offline, in a session" width="440">
 </p>
 
 The interface is in English. A student needs one thing: the URL. The button
@@ -115,7 +116,10 @@ hashed: the portal's own login or a per-student PIN.
 |---|---|
 | `libreoffice-writer` `-calc` `-impress` `-gtk3` | the suite, with the GTK 3 UI so it is a client of the session's own display, plus `libreoffice-l10n-sr` and `hunspell-sr` for Serbian UI and spell checking |
 | `gimp` | image editing |
+| `inkscape` | vector graphics: SVG, PDF, diagrams |
+
 | `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window |
+| TurboWarp (`/opt/turbowarp`, from its GitHub release) | **Scratch offline**: the editor and player, `.sb3` projects open and run without a network. Its wrapper passes `--no-sandbox` (Electron in a container) and `--use-gl=angle --use-angle=swiftshader`, because Xvnc has no GLX and the app otherwise greets you with *"System is not supported"* |
 | `nfs-common` | mounting the pool (below) |
 | `fonts-dejavu-core` `fonts-liberation` | documents on screen match paper |
 
@@ -128,7 +132,7 @@ prepended (`docker/entrypoint-pool.sh`).
 |---|---|
 | **Theme** | [Arc](https://github.com/jnsh/arc-theme) light (GPL-3.0), from Ubuntu's `arc-theme`: GTK 2, GTK 3 **and xfwm4**, so the title bars match the rest |
 | **Icons** | Papirus (`papirus-icon-theme`) |
-| **Wallpapers** | **four NASA photographs** — Mars (Curiosity), Jupiter (Juno), the Sun (SDO) and the Moon (Apollo 11) — public domain, vendored in `docker/wallpapers/` (credits there), **lifted and hazed** (bright, mildly desaturated, very softly blurred) with a **white gradient over the left third** where the icons sit, so the dark labels of a light theme read on any photograph; no star fields, by design; one per session, `WALLPAPER=/usr/share/backgrounds/class/<name>.jpg` |
+| **Wallpapers** | **four dark photographs from Wikimedia Commons** — Tokyo at night, a moonlit lake, fog at night, Elephant Island from space — vendored in `docker/wallpapers/` **exactly as published, no processing** (`CREDITS.md` has author and licence, which CC BY requires); one per session, `WALLPAPER=/usr/share/backgrounds/class/<name>.jpg`. Because they are dark and the theme is light, the desktop's icon labels are forced white with a shadow (`gtk.css`, `session-look.sh`) |
 | **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
 
 All of it is written by `docker/session-look.sh` **before** the X session

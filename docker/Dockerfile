@@ -16,6 +16,10 @@ RUN apt-get update \
       libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 \
       libreoffice-l10n-sr hunspell-sr \
       gimp \
+      inkscape \
+      # Electron's runtime (TurboWarp dlopen()s these, so ldd does not show them)
+      libasound2t64 libnss3 libgbm1 libcups2t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 \
+      libxkbcommon0 libdrm2 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
       thonny python3-tk \
       nfs-common \
       papirus-icon-theme \
@@ -26,6 +30,27 @@ RUN apt-get update \
 # The light theme: Arc (GPL-3.0), from Ubuntu's archive. It ships GTK 2, GTK 3
 # and an xfwm4 theme — the title bars are half of what "the theme" means in Xfce
 # — in /usr/share/themes/Arc, which is the name session-look.sh points at.
+
+# TurboWarp: the Scratch editor and player, offline — the projects (.sb3) open
+# and run without a network, which is the point. Its tarball is portable (every
+# library it needs is in the base image: `ldd` resolves cleanly), so it needs no
+# apt package; Electron inside a container does need --no-sandbox, which is what
+# the wrapper is for, and its icon comes from the tarball's resources/.
+ADD https://github.com/TurboWarp/desktop/releases/download/v1.17.1/TurboWarp-linux-x64-1.17.1.tar.gz /tmp/turbowarp.tar.gz
+RUN mkdir -p /opt/turbowarp \
+ && tar -xzf /tmp/turbowarp.tar.gz -C /opt/turbowarp --strip-components=1 \
+ && rm -f /tmp/turbowarp.tar.gz \
+ && mkdir -p /usr/local/share/icons/hicolor/256x256/apps \
+ && cp /opt/turbowarp/resources/icon.png /usr/local/share/icons/hicolor/256x256/apps/turbowarp.png \
+ && printf '%s\n' '#!/bin/sh' \
+      '# TurboWarp (Scratch, offline). Electron in a container cannot use its' \
+      '# setuid sandbox, hence --no-sandbox; /dev/shm is small under Docker.' \
+      '# SwiftShader (bundled with the app) because Xvnc has no GLX: without' \
+      '# it TurboWarp opens with "System is not supported — requires WebGL".' \
+      'exec /opt/turbowarp/turbowarp-desktop --no-sandbox --disable-dev-shm-usage --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader "$@"' \
+      > /usr/local/bin/turbowarp \
+ && chmod 755 /usr/local/bin/turbowarp \
+ && test -x /opt/turbowarp/turbowarp-desktop
 
 # Space wallpapers (NASA, public domain: wallpapers/CREDITS.md) and the
 # classroom's desktop launchers.

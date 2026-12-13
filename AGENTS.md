@@ -23,11 +23,11 @@ Three moving parts that must agree:
 |---|---|
 | `portal.mjs` | the whole portal: allocation, queue, pages, minting, logging, `/status`, `/log` |
 | `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s3`, the optional `nfs` profile |
-| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Thonny/tkinter, Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
+| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
 | `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Shared folder) |
-| `docker/wallpapers/` | four NASA photographs (Mars, Jupiter, the Sun, the Moon; public domain, `CREDITS.md`), lifted and hazed for label legibility under the light theme, plus a white gradient over the icon column — no star fields, and a bright single subject per picture |
+| `docker/wallpapers/` | four dark photographs (Commons; `CREDITS.md` carries author + licence), **unprocessed by request**; the icon labels are white with a shadow (`gtk.css`) so they read on a dark picture under a light theme |
 | `seed-homes.sh` | copies the image's `/home/headless` into `./homes/<id>` when that home has no `.config` yet |
 | `sessions.json` | the sessions the portal hands out: `id`, `container`, `vnc` (`host:port`) |
 | `Makefile` | `key`, `up` (build+seed+compose), `seed`, `nfs`, `portal`, `status`, `log`, `down` |
@@ -141,6 +141,7 @@ up; `docker logs` of a session shows the startup's own errors.
 | A session looks busy with nobody in it | detector/grace mismatch — check the poller's `docker exec … ss` line | invariant 2 |
 | Theme/launchers/wallpaper did not change | the container was not restarted after the image change | invariant 10 |
 | Panels keep an old colour after a theme change | an older look left `gtk-3.0/settings.ini` behind | `session-look.sh` writes it every start |
+| TurboWarp: *"System is not supported — requires WebGL"* | Xvnc has no GLX and Electron's GPU init fails | the wrapper passes `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`; keep them on one line, a wrapped `exec` silently drops them |
 | `class-nfs` restarts instantly | host has no `nfsd` module | `sudo modprobe nfsd`, then `make nfs` |
 | Student bounced back to the portal after clicking | the tunnel took longer than `GRACE_MS` | raise `GRACE_MS` |
 

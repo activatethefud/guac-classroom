@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Scratch (TurboWarp)
+Comment=Block programming, offline: open and run .sb3 projects
+Exec=/usr/local/bin/turbowarp
+Icon=turbowarp
+Terminal=false
+Categories=Education;Development;
+StartupNotify=true

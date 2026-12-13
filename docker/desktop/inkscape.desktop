@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Inkscape
+Comment=Vector graphics: SVG, PDF and diagrams
+Exec=inkscape
+Icon=inkscape
+Terminal=false
+Categories=Graphics;
+StartupNotify=true

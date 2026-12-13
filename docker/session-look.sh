@@ -7,8 +7,8 @@
 # an image change picks the new look up too.
 set -u
 
-WP=${WALLPAPER:-/usr/share/backgrounds/class/mars.jpg}
-[ -f "$WP" ] || WP=/usr/share/backgrounds/class/mars.jpg
+WP=${WALLPAPER:-/usr/share/backgrounds/class/city.jpg}
+[ -f "$WP" ] || WP=/usr/share/backgrounds/class/city.jpg
 CONF="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 mkdir -p "$CONF" "$HOME/Desktop"
 
@@ -86,6 +86,14 @@ gtk-application-prefer-dark-theme=0
 gtk-font-name=Carlito 10
 EOF
 done
+
+# The wallpapers are dark photographs and the theme is light, so the desktop's
+# icon labels are white with a shadow instead of the theme's dark text: a label
+# sits on a picture, not on a theme surface.
+cat > "$HOME/.config/gtk-3.0/gtk.css" <<'EOF'
+XfdesktopIconView.view { color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); }
+XfdesktopIconView.view:selected { color: #ffffff; }
+EOF
 
 # The launchers: one desktop file per app, from the image, so an image change
 # reaches the desktops that already exist.
