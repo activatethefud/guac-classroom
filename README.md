@@ -55,7 +55,7 @@ make log                             # the click log
 make down                            # stop it all
 ```
 
-`make up` builds `docker/Dockerfile` (2.1 GB: Xfce + LibreOffice + GIMP + Thonny)
+`make up` builds `docker/Dockerfile` (3.7 GB: Xfce, LibreOffice, GIMP, Inkscape, Thonny, TurboWarp)
 and seeds `./homes/<id>` from it; `docker compose build` alone rebuilds it.
 
 `make` on NixOS: `nix shell nixpkgs#gnumake`; everything it calls is plain
@@ -117,7 +117,6 @@ hashed: the portal's own login or a per-student PIN.
 | `libreoffice-writer` `-calc` `-impress` `-gtk3` | the suite, with the GTK 3 UI so it is a client of the session's own display, plus `libreoffice-l10n-sr` and `hunspell-sr` for Serbian UI and spell checking |
 | `gimp` | image editing |
 | `inkscape` | vector graphics: SVG, PDF, diagrams |
-
 | `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window |
 | TurboWarp (`/opt/turbowarp`, from its GitHub release) | **Scratch offline**: the editor and player, `.sb3` projects open and run without a network. Its wrapper passes `--no-sandbox` (Electron in a container) and `--use-gl=angle --use-angle=swiftshader`, because Xvnc has no GLX and the app otherwise greets you with *"System is not supported"* |
 | `nfs-common` | mounting the pool (below) |
@@ -133,18 +132,19 @@ prepended (`docker/entrypoint-pool.sh`).
 | **Theme** | [Arc](https://github.com/jnsh/arc-theme) light (GPL-3.0), from Ubuntu's `arc-theme`: GTK 2, GTK 3 **and xfwm4**, so the title bars match the rest |
 | **Icons** | Papirus (`papirus-icon-theme`) |
 | **Wallpapers** | **four dark photographs from Wikimedia Commons** — Tokyo at night, a moonlit lake, fog at night, Elephant Island from space — vendored in `docker/wallpapers/` **exactly as published, no processing** (`CREDITS.md` has author and licence, which CC BY requires); one per session, `WALLPAPER=/usr/share/backgrounds/class/<name>.jpg`. Because they are dark and the theme is light, the desktop's icon labels are forced white with a shadow (`gtk.css`, `session-look.sh`) |
-| **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
+| **Desktop launchers** | LibreOffice Writer/Calc/Impress, Python IDE (Thonny), GIMP, Inkscape, Scratch (TurboWarp) and the shared pool — `docker/desktop/`, copied to `~/Desktop` at every start |
 
 All of it is written by `docker/session-look.sh` **before** the X session
 starts, so it is deterministic and needs no running D-Bus: `xsettings.xml`
 (GTK + icon theme), `xfwm4.xml` (window manager), `gtk-3.0`/`gtk-4.0`
-`settings.ini` (for apps that prefer the file to XSETTINGS), the wallpaper in
-`xfce4-desktop.xml` (every `last-image` line, whatever the attribute order), and
-the launchers. It runs at every start, so an existing bind-mounted home picks a
+`settings.ini` (for apps that prefer the file to XSETTINGS), `gtk.css` (the
+white icon labels), the wallpaper in `xfce4-desktop.xml` (every `last-image`
+line, whatever the attribute order), and the launchers. It runs at every start, so an existing bind-mounted home picks a
 new look up too.
 
 Changing a session's wallpaper is one line in `docker-compose.yml`; the pictures
-are already in the image (mars / jupiter / sun / moon).
+are already in the image (`city`, `lake`, `fog`, `island`). The labels' white
+colour lives in `gtk-3.0/gtk.css`, written by the same script.
 
 ## A session is never root
 

@@ -33,7 +33,7 @@ Three moving parts that must agree:
 | `Makefile` | `key`, `up` (build+seed+compose), `seed`, `nfs`, `portal`, `status`, `log`, `down` |
 | `scripts/smoke.sh` | the checks that need no browser |
 | `scripts/shot.mjs` | headless-Chromium screenshot + console errors, for UI changes |
-| `docs/*.png` | the README's screenshots |
+| `docs/*.png` | the README's screenshots: `portal`, `queue`, `session`, `pool`, `scratch` |
 | runtime, gitignored | `.env` (the secret), `pool.json` (claims + queue), `events.jsonl`, `homes/`, `pool/` |
 
 ## Invariants
@@ -88,6 +88,10 @@ Each one is here because breaking it fails in a way that is hard to see.
     `node:child_process`, `node:fs` and `fetch`; Node 20+. Keep it that way —
     the whole point is `git clone && make portal`.
 
+The session image is **3.7 GB** (TurboWarp alone is ~470 MB extracted); Docker's
+own root filled up during one build here, so if `docker compose build` fails with
+`no space left on device`, `docker builder prune -af` first.
+
 ## Run it
 
 ```sh
@@ -114,7 +118,7 @@ Inside a session (what the student sees, without the browser):
 
 ```sh
 docker exec -u 0 class-s1 ps -o user=,cmd= -C Xvnc,xfce4-session   # must say headless
-docker exec -u 1001 class-s1 sh -c 'ls ~/Desktop; grep -o "space-[0-9]" ~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml'
+docker exec -u 1001 class-s1 sh -c 'ls ~/Desktop; grep -o "class/[a-z]*-\?[0-9]*\.jpg" ~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml'
 docker exec -u 1001 class-s1 sh -c 'dbus-run-session -- xfconf-query -c xfsettings -p /Net/ThemeName 2>/dev/null; \
   dbus-run-session -- xfconf-query -c xfwm4 -p /general/theme 2>/dev/null'
 ```
