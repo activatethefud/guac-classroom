@@ -1,7 +1,7 @@
 # Everything a lesson needs, from one directory.
 SESSIONS ?= $(shell seq -f 's%g' 1 20 | tr '\n' ' ')   # 20 sessions: see docker-compose.yml
 
-.PHONY: key up build seed nfs down portal status log
+.PHONY: key up build seed admin-password nfs down portal status log
 key:            ## make key: a fresh 128-bit JSON_SECRET_KEY (into .env)
 	@[ -f .env ] || cp .env.example .env
 	@sed -i "s/^JSON_SECRET_KEY=.*/JSON_SECRET_KEY=$$(openssl rand -hex 16)/" .env
@@ -18,7 +18,10 @@ nfs:            ## the pool over NFS instead of the bind mount (needs: sudo modp
 	docker compose --profile nfs up -d nfs
 
 seed:           ## copy the image's home into ./homes/<id> where it is missing
-	./seed-homes.sh $(SESSIONS)
+	./seed-homes.sh $(SESSIONS) admin
+
+admin-password: ## set the admin session's password (ADMIN_PASSWORD in .env, scrypt)
+	./scripts/admin-password.sh
 
 down:           ## stop everything, the portal included
 	docker compose down

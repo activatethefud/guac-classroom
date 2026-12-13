@@ -31,6 +31,23 @@ RUN apt-get update \
 # and an xfwm4 theme — the title bars are half of what "the theme" means in Xfce
 # — in /usr/share/themes/Arc, which is the name session-look.sh points at.
 
+# A browser, for the admin session only: docker-compose.yml builds the `admin`
+# service with BROWSER=1, and the twenty student sessions stay without one (a
+# browser inside a classroom desktop is a distraction, not a feature).
+ARG BROWSER=0
+RUN if [ "$BROWSER" = "1" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends epiphany-browser \
+      && rm -rf /var/lib/apt/lists/* \
+      && printf '%s\n' '#!/bin/sh' \
+        '# WebKitGTK sandboxes every page with bubblewrap, which cannot pivot_root' \
+        '# inside a container ("bwrap: pivot_root: Operation not permitted"), so the' \
+        '# browser dies on start. The container itself is the boundary here.' \
+        'export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1' \
+        'exec /usr/bin/epiphany "$@"' > /usr/local/bin/browser \
+      && chmod 755 /usr/local/bin/browser; \
+    fi
+
 # TurboWarp: the Scratch editor and player, offline — the projects (.sb3) open
 # and run without a network, which is the point. Its tarball is portable (every
 # library it needs is in the base image: `ldd` resolves cleanly), so it needs no

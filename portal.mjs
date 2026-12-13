@@ -18,7 +18,7 @@
 //    closed tab frees the session without a lease to rot.
 //  - it is FIFO: a newcomer cannot jump the queue, and a waiter re-enters by
 //    itself (the waiting page reloads /claim every 3 s).
-import { createHmac, createCipheriv, randomUUID } from "node:crypto";
+import { createHmac, createCipheriv, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { execFile } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 
@@ -45,6 +45,44 @@ const SESSIONS_FILE = process.env.SESSIONS_FILE ?? new URL("./sessions.json", im
 const SESSIONS = process.env.SESSIONS
   ? JSON.parse(process.env.SESSIONS)
   : JSON.parse(readFileSync(SESSIONS_FILE, "utf8"));
+
+// The teacher's own desktop: one container with a browser in it, never handed
+// out by the pool — reached from /admin after a password. ADMIN_PASSWORD holds
+// a scrypt hash (scripts/admin-password.sh writes it); empty means the page
+// refuses to do anything rather than opening a desktop to anyone.
+const ADMIN = {
+	container: process.env.ADMIN_CONTAINER ?? "class-admin",
+	vnc: process.env.ADMIN_VNC ?? "admin:5901",
+	conn: "Admin",
+	hash: (process.env.ADMIN_PASSWORD ?? "").trim(),
+};
+
+/** Compare a typed password against the stored scrypt hash, in constant time. */
+function adminPasswordOk(pw) {
+	// "scrypt:<saltHex>:<hashHex>" — colons, not dollars: .env is read by docker
+	// compose, which expands $NAME in values and would nibble the hash.
+	const [alg, salt, want] = ADMIN.hash.split(":");
+	if (alg !== "scrypt" || !salt || !want) return false;
+	const expected = Buffer.from(want, "hex");
+	const got = scryptSync(pw.normalize("NFKC"), Buffer.from(salt, "hex"), expected.length);
+	return got.length === expected.length && timingSafeEqual(got, expected);
+}
+
+// Five wrong passwords per address per ten minutes, then a wait: /admin is the
+// only door with a secret behind it, so it gets the only throttle.
+const attempts = new Map();
+function throttled(ip) {
+	const now = Date.now();
+	const rec = attempts.get(ip);
+	if (!rec || now - rec.at > 10 * 60_000) return false;
+	return rec.n >= 5;
+}
+function noteAttempt(ip, ok) {
+	const now = Date.now();
+	if (ok) return attempts.delete(ip);
+	const rec = attempts.get(ip);
+	attempts.set(ip, !rec || now - rec.at > 10 * 60_000 ? { n: 1, at: now } : { n: rec.n + 1, at: rec.at });
+}
 
 // claims: session id -> { token, name, at, live }   (live: a TCP session exists)
 // queue:  [{ token, name, at }] in arrival order
@@ -104,6 +142,27 @@ setInterval(() => poll().catch(() => {}), 3000);
  *  path once base64'd. */
 const connName = (s) => `Session ${s.id.slice(1)}`;
 
+/** The same minting, for the admin container: one connection, named "Admin". */
+function adminPayload(token) {
+	return {
+		username: `admin-${String(token).slice(0, 8)}`,
+		expires: Date.now() + 120_000,
+		connections: {
+			[ADMIN.conn]: {
+				id: `admin-${String(token).slice(0, 8)}`,
+				protocol: "vnc",
+				parameters: {
+					hostname: ADMIN.vnc.split(":")[0],
+					port: ADMIN.vnc.split(":")[1],
+					password: process.env.VNC_PASSWORD ?? "headless",
+					"color-depth": "24",
+					"enable-clipboard": "true",
+				},
+			},
+		},
+	};
+}
+
 /** What one click asks Guacamole for: a user named after the claim (never a
  *  student's name, which is the portal's business) and exactly one connection. */
 const buildPayload = (s, c) => ({
@@ -162,7 +221,7 @@ const clientId = (connection, dataSource) =>
  * A JSON-auth connection's identifier *is* its name, so the client path is the
  * name base64'd — the same value the API reports for the connection.
  */
-async function broker(s, payload) {
+async function broker(s, payload, conn = connName(s)) {
   const data = seal(payload);
   const r = await fetch(`${GUAC}/api/tokens`, {
     method: "POST",
@@ -172,7 +231,7 @@ async function broker(s, payload) {
   if (!r.ok) throw new Error(`guacamole answered ${r.status} to /api/tokens`);
   const { authToken, dataSource } = await r.json();
   if (!authToken) throw new Error("guacamole gave no authToken");
-  return `${GUAC}/?token=${encodeURIComponent(authToken)}#/client/${clientId(connName(s), dataSource ?? "json")}`;
+  return `${GUAC}/?token=${encodeURIComponent(authToken)}#/client/${clientId(conn, dataSource ?? "json")}`;
 }
 
 /**
@@ -232,7 +291,8 @@ function home(token) {
   return page("Enter", `<h1>Free sessions: ${freeCount}/${SESSIONS.length}</h1>
     <p>The button takes the first free session. If none is free you join a queue and enter by yourself the moment one frees up.</p>
     <a class="btn" href="/claim?t=${token}">Enter →</a>
-    <p class="muted">guacamole-auth-json: no username, no password, nothing to type.</p>`);
+    <p class="muted">guacamole-auth-json: no username, no password, nothing to type.
+    · <a style="color:#5b6577" href="/admin">admin</a></p>`);
 }
 
 function waiting(token) {
@@ -324,6 +384,53 @@ http
       }
       save();
       return send(302, "", { location: "/" });
+    }
+
+    // The admin session: a password, then a desktop with a browser in it.
+    if (url.pathname === "/admin" && req.method === "GET") {
+      if (!ADMIN.hash) return send(503, page("Admin", `<h1>The admin session has no password</h1>
+        <p>Set one with <code>make admin-password</code> and recreate the portal.</p>`));
+      return send(200, page("Admin", `<h1>Admin session</h1>
+        <p>A desktop of your own, with a browser in it. Not one of the students' sessions.</p>
+        <form method="post" action="/admin" style="margin-top:22px">
+          <input name="password" type="password" autofocus placeholder="password"
+                 style="padding:14px 18px;border-radius:12px;border:1px solid #26304a;background:#111827;color:#e6e9ef;font:16px system-ui">
+          <button class="btn" type="submit" style="margin-left:8px">Enter →</button>
+        </form>`));
+    }
+    if (url.pathname === "/admin" && req.method === "POST") {
+      if (!ADMIN.hash) return send(503, page("Admin", `<h1>The admin session has no password</h1>`));
+      if (throttled(ip)) {
+        log({ action: "admin-throttled", ip });
+        return send(429, page("Admin", `<h1>Too many attempts</h1>
+          <p>Wait ten minutes.</p><a class="btn" href="/">Back</a>`));
+      }
+      let body = "";
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 4096) break;
+      }
+      const pw = new URLSearchParams(body).get("password") ?? "";
+      const ok = adminPasswordOk(pw);
+      noteAttempt(ip, ok);
+      log({ action: ok ? "admin-enter" : "admin-fail", ip });
+      if (!ok) {
+        return send(401, page("Admin", `<h1>Wrong password</h1>
+          <a class="btn" href="/admin">Try again</a>`));
+      }
+      const running = await sh("docker", ["inspect", "-f", "{{.State.Status}}", ADMIN.container]);
+      if (running.trim() !== "running") {
+        return send(503, page("Admin", `<h1>The admin desktop is not running</h1>
+          <p><code>docker compose up -d admin</code> starts it.</p><a class="btn" href="/">Back</a>`));
+      }
+      try {
+        const location = await broker({ vnc: ADMIN.vnc, id: "admin" }, adminPayload(token), ADMIN.conn);
+        return send(302, "", { location });
+      } catch (e) {
+        log({ action: "error", sid: "admin", token, ip, why: String(e.message ?? e) });
+        return send(502, page("Error", `<h1>Guacamole is not responding</h1><p>${esc(e.message ?? e)}</p>
+          <a class="btn" href="/">Back</a>`));
+      }
     }
 
     if (url.pathname === "/status") {

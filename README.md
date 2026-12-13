@@ -23,6 +23,10 @@ the same image within seconds, and every click logged.
   <img src="docs/scratch.png" alt="Scratch (TurboWarp), offline, in a session" width="440">
 </p>
 
+<p align="center">
+  <img src="docs/admin.png" alt="The admin session: a desktop with a browser in it, on the class site" width="700">
+</p>
+
 The interface is in English. A student needs one thing: the URL. The button
 gives them a desktop with LibreOffice, GIMP, Inkscape, Scratch and a Python IDE,
 and everything they save in `~/pool` is there in the next session too. All
@@ -215,6 +219,34 @@ handed out and rotated; if it should not be, put basic auth or Cloudflare Access
 in front of it on the server (`Caddyfile`: `basicauth`), or stop the tunnel
 between lessons (`systemctl --user stop skola-tunnel` — it is meant to run
 otherwise; `systemctl --user start skola-tunnel` brings it back, no root).
+
+## The admin session
+
+The portal's footer has an **admin** link (`/admin`). It is a desktop of the
+teacher's own — **not** one of the students' sessions, never in the pool — and it
+is the one the image gives a **browser** (the twenty student sessions have none
+on purpose):
+
+- `docker compose` builds it from the same `docker/Dockerfile` with
+  `BROWSER=1`: `epiphany-browser`, wrapped in `/usr/local/bin/browser` with
+  `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` — WebKitGTK's bubblewrap sandbox
+  cannot `pivot_root` inside a container, and the container is the boundary here.
+- It has its own home (`./homes/admin`), shares the pool, and gets
+  `WALLPAPER=island.jpg` so it is recognisable at a glance.
+- `/admin` asks for a password. `make admin-password` sets it (typed twice-safe:
+  `stty -echo`), and stores only a **scrypt hash** in `.env` as
+  `scrypt:<saltHex>:<hashHex>` — colons, not dollars, because docker compose
+  expands `$NAME` inside `.env` values and would eat a `$`-separated hash.
+  Then `docker compose up -d --force-recreate portal`.
+- Five wrong passwords per address per ten minutes, then `429`. Every attempt is
+  in the click log (`admin-enter` / `admin-fail`), and the minted login is the
+  same 120-second sealed payload the students get.
+- With `ADMIN_PASSWORD` empty the page answers `503` and mints nothing; if the
+  container is not running it says so (`docker compose up -d admin`).
+
+The launcher for the browser is skipped automatically in images where the
+program is missing (`session-look.sh` checks the `Exec`), so students never see a
+broken icon.
 
 ## Twenty sessions, and what they cost
 

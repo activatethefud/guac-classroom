@@ -99,6 +99,10 @@ EOF
 # reaches the desktops that already exist.
 for f in /usr/local/share/class/desktop/*.desktop; do
 	[ -e "$f" ] || continue
+	# A launcher whose program is not in this image (a browser: the admin image
+	# has one, the students' images do not) is left out instead of dangling.
+	cmd=$(sed -n 's/^Exec=//p' "$f" | awk '{print $1}')
+	[ -n "$cmd" ] && command -v "$cmd" >/dev/null 2>&1 || continue
 	cp -f "$f" "$HOME/Desktop/"
 	chmod 755 "$HOME/Desktop/$(basename "$f")"
 done

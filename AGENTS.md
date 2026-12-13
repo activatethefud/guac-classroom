@@ -28,13 +28,14 @@ Three moving parts that must agree:
 | `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
-| `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Shared folder) |
+| `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Inkscape, Scratch, Shared folder, Browsers); `session-look.sh` skips any whose `Exec` is not installed in that image |
 | `docker/wallpapers/` | four dark photographs (Commons; `CREDITS.md` carries author + licence), **unprocessed by request**; the icon labels are white with a shadow (`gtk.css`) so they read on a dark picture under a light theme |
 | `seed-homes.sh` | copies the image's `/home/headless` into `./homes/<id>` when that home has no `.config` yet |
 | `sessions.json` | the sessions the portal hands out: `id`, `container`, `vnc` (`host:port`) |
 | `Makefile` | `key`, `up` (build+seed+compose), `seed`, `nfs`, `portal`, `status`, `log`, `down` |
 | `scripts/smoke.sh` | the checks that need no browser |
 | `scripts/occupancy-check.sh` | a real connection must show the session busy, and a second claim must get another one |
+| `scripts/admin-password.sh` | writes the admin session's scrypt hash to `.env` |
 | `scripts/shot.mjs` | headless-Chromium screenshot + console errors, for UI changes |
 | `docs/*.png` | the README's screenshots: `portal`, `queue`, `session`, `pool`, `scratch` |
 | runtime, gitignored | `.env` (the secret), `pool.json` (claims + queue), `events.jsonl`, `homes/`, `pool/` |
@@ -190,6 +191,17 @@ established connection?) and nothing else of the host. The server
 lives *inside* that container, so reload it there and keep
 `/home/ubuntu/caddy_config/Caddyfile` as the reference. The portal is public and
 has no auth — see the README's deployment section before changing that.
+
+## The admin session is not in the pool
+
+`ADMIN_CONTAINER`/`ADMIN_VNC`/`ADMIN_PASSWORD` describe one container
+(`class-admin`, the image built with `BROWSER=1`) that `pick()` never sees: it is
+reached only from `/admin`, which verifies a password against
+`scrypt:<salt>:<hash>` (`scryptSync` + `timingSafeEqual`, five tries per address
+per ten minutes) before minting. Two traps are recorded in the README because
+both were hit: the hash must not contain `$` (compose expands `.env` values),
+and the minted client identifier has to carry the *connection's* name — `broker()`
+takes it as an argument for exactly this reason.
 
 ## Deliberately not done
 

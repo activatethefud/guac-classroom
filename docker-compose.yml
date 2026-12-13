@@ -28,6 +28,29 @@ services:
       - "127.0.0.1:8090:8080"   # behind Caddy/nginx in production; see README
     networks: [guacnet]
 
+  # The teacher's own desktop, with a browser: not part of the pool, reached from
+  # the portal's /admin page, which asks for the password before it mints a
+  # login for it (ADMIN_PASSWORD in .env is a scrypt hash — make admin-password).
+  admin:
+    build:
+      context: ./docker
+      args:
+        BROWSER: "1"
+    image: guac-classroom/admin:latest
+    container_name: class-admin
+    restart: unless-stopped
+    shm_size: 512m
+    mem_limit: 2g
+    user: "1001:1001"
+    cap_add: [SYS_ADMIN]            # mounting the NFS pool
+    environment:
+      POOL_MOUNT: /mnt/pool
+      WALLPAPER: /usr/share/backgrounds/class/island.jpg
+    volumes:
+      - ./homes/admin:/home/headless
+      - ./pool:/mnt/pool
+    networks: [guacnet]
+
   # The frontend: the portal that hands out sessions. It runs here, in compose,
   # like everything else — no systemd unit — and it talks to the sessions only
   # through the docker socket (is this container running? does its VNC port have
@@ -50,6 +73,11 @@ services:
       VNC_PASSWORD: ${VNC_PASSWORD:-headless}
       JSON_SECRET_KEY: ${JSON_SECRET_KEY:?set it in .env (make key)}
       STATE_DIR: /state
+      # The admin session: a container of its own, with a browser, behind a
+      # password. Empty ADMIN_PASSWORD means /admin refuses to do anything.
+      ADMIN_CONTAINER: class-admin
+      ADMIN_VNC: admin:5901
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SESSIONS_FILE: /app/sessions.json
     volumes:
       - ./state:/state                          # pool.json + events.jsonl
