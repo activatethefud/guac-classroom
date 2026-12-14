@@ -268,15 +268,15 @@ The launcher for the browser is skipped automatically in images where the
 program is missing (`session-look.sh` checks the `Exec`), so students never see a
 broken icon.
 
-## Twenty-five sessions, and what they cost
+## Twenty-two sessions, and what they cost
 
-`docker-compose.yml` defines s1…s25, all from the one image (3.7 GB on disk,
+`docker-compose.yml` defines s1…s22, all from the one image (3.7 GB on disk,
 shared), each with its own home and its `mem_limit: 1g` so a runaway session is
 killed inside its container instead of taking the machine down. Measured on this
-host: **~135–200 MB per idle session, ~3.5 GB for all twenty-five**, plus guacamole
+host: **~135–200 MB per idle session, ~3.0 GB for all twenty-two**, plus guacamole
 (240 MB) and guacd (16 MB).
 
-A classroom does not need twenty-five desktops running for a lesson that uses eight.
+A classroom does not need twenty-two desktops running for a lesson that uses eight.
 Both directions are one command:
 
 ```sh

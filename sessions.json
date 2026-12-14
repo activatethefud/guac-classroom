@@ -108,20 +108,5 @@
     "id": "s22",
     "container": "class-s22",
     "vnc": "s22:5901"
-  },
-  {
-    "id": "s23",
-    "container": "class-s23",
-    "vnc": "s23:5901"
-  },
-  {
-    "id": "s24",
-    "container": "class-s24",
-    "vnc": "s24:5901"
-  },
-  {
-    "id": "s25",
-    "container": "class-s25",
-    "vnc": "s25:5901"
   }
 ]

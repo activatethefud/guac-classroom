@@ -24,7 +24,7 @@ Three moving parts that must agree:
 | `portal.mjs` | the whole portal: allocation, queue, pages, minting, logging, `/status`, `/log` |
 | `docker/portal.Dockerfile` | the portal's image (`node:22-alpine` + `docker-cli`); the build context is the repo root, and `.dockerignore` keeps homes/, pool/ and docs/ out of it |
 | `state/` | what the portal writes: `pool.json` (claims + queue) and `events.jsonl` (the click log); gitignored |
-| `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s25` (explicit, one `container_name` each), the optional `nfs` profile |
+| `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s22` (explicit, one `container_name` each), the optional `nfs` profile |
 | `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
@@ -169,16 +169,16 @@ up; `docker logs` of a session shows the startup's own errors.
 
 ## Adding a session
 
-1. `docker-compose.yml`: copy the `s25` block, give it `container_name:
-   class-s26`, its own `WALLPAPER`, and the two volumes (`./homes/s26`,
+1. `docker-compose.yml`: copy the `s22` block, give it `container_name:
+   class-s23`, its own `WALLPAPER`, and the two volumes (`./homes/s23`,
    `./pool`).
-2. `sessions.json` (and `sessions.example.json`): `{ "id": "s26", "container":
-   "class-s26", "vnc": "s26:5901" }`.
+2. `sessions.json` (and `sessions.example.json`): `{ "id": "s23", "container":
+   "class-s23", "vnc": "s23:5901" }`.
 3. `make seed && make up` — `SESSIONS` in the Makefile lists what to seed, keep
    it in step.
 4. Restart the portal (`docker compose up -d --force-recreate portal`): it
    reads `sessions.json` once, at startup.
-5. Watch the memory: twenty-five idle sessions are ~3.5 GB; `mem_limit: 1g` is a
+5. Watch the memory: twenty-two idle sessions are ~3.0 GB; `mem_limit: 1g` is a
    limit, not a reservation, and the pool ignores containers that are stopped, so
    `docker compose stop sN` is the cheap way to shrink a class.
 
