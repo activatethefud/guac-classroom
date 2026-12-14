@@ -87,7 +87,7 @@ services:
       - "127.0.0.1:8091:8091"   # the tunnel forwards this; Caddy fronts it
     networks: [guacnet]
 
-  # One desktop per session: twenty, from the classroom image (docker/Dockerfile:
+  # One desktop per session: twenty-five, from the classroom image (docker/Dockerfile:
   # LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp). container_name is
   # fixed so the portal does not depend on the compose project's generated name,
   # and mem_limit keeps one runaway session from taking the whole machine down.
@@ -299,6 +299,56 @@ services:
       - ./pool:/mnt/pool
 
 
+
+  s21:
+    <<: *desktop
+    container_name: class-s21
+    environment:
+      POOL_MOUNT: /mnt/pool
+      WALLPAPER: /usr/share/backgrounds/class/city.jpg
+    volumes:
+      - ./homes/s21:/home/headless
+      - ./pool:/mnt/pool
+
+  s22:
+    <<: *desktop
+    container_name: class-s22
+    environment:
+      POOL_MOUNT: /mnt/pool
+      WALLPAPER: /usr/share/backgrounds/class/lake.jpg
+    volumes:
+      - ./homes/s22:/home/headless
+      - ./pool:/mnt/pool
+
+  s23:
+    <<: *desktop
+    container_name: class-s23
+    environment:
+      POOL_MOUNT: /mnt/pool
+      WALLPAPER: /usr/share/backgrounds/class/fog.jpg
+    volumes:
+      - ./homes/s23:/home/headless
+      - ./pool:/mnt/pool
+
+  s24:
+    <<: *desktop
+    container_name: class-s24
+    environment:
+      POOL_MOUNT: /mnt/pool
+      WALLPAPER: /usr/share/backgrounds/class/island.jpg
+    volumes:
+      - ./homes/s24:/home/headless
+      - ./pool:/mnt/pool
+
+  s25:
+    <<: *desktop
+    container_name: class-s25
+    environment:
+      POOL_MOUNT: /mnt/pool
+      WALLPAPER: /usr/share/backgrounds/class/city.jpg
+    volumes:
+      - ./homes/s25:/home/headless
+      - ./pool:/mnt/pool
 
 networks:
   guacnet:

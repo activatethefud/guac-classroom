@@ -44,6 +44,12 @@ release_all
 sleep 3
 ready=$(ready_count)
 [ "$ready" -gt 0 ] || die "no session is ready — is the stack up?"
+# Sessions claimed by someone else before this ran (a lesson going on, or a
+# test that just finished) must not be mistaken for duplicates.
+before=$(claimed_ids)
+before_n=$(echo "$before" | tr ' ' '\n' | grep -c . || true)
+free_ready=$((ready - before_n))
+[ "$free_ready" -gt 0 ] || die "no free session to test with ($ready ready, $before_n already claimed)"
 
 # --- 1. the stampede ---------------------------------------------------------
 i=0
@@ -62,12 +68,14 @@ for f in "$tmp"/code.*; do
 		*) die "claim answered $(cat "$f")" ;;
 	esac
 done
-[ "$got" -le "$ready" ] || die "$got sessions handed out, only $ready were ready"
+[ "$got" -le "$free_ready" ] || die "$got sessions handed out, only $free_ready were free and ready"
 [ "$((got + queued))" -eq "$N" ] || die "$((got + queued)) answers for $N claims"
 
 ids=$(claimed_ids)
+after_n=$(echo "$ids" | tr ' ' '\n' | grep -c . || true)
+[ "$after_n" -eq "$((before_n + got))" ] || die "$got claims added $((after_n - before_n)) sessions: $ids"
 distinct=$(echo "$ids" | tr ' ' '\n' | grep . | sort -u | wc -l)
-[ "$distinct" -eq "$got" ] || die "$got claims share $distinct sessions: $ids"
+[ "$distinct" -eq "$after_n" ] || die "a session is claimed twice: $ids"
 [ "$(queue_len)" -eq "$queued" ] || die "queue is $(queue_len), $queued claimed a place"
 echo "ok: $N clicks at once → $got distinct sessions, $queued queued, no session twice"
 

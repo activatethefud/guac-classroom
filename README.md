@@ -101,7 +101,8 @@ Three details decide whether a pool is honest or a toy:
    there after it.
 
 `N=60 scripts/race-check.sh` is the stampede test: sixty clicks at the same
-instant must produce twenty *distinct* sessions and forty places in the queue,
+instant must produce as many *distinct* sessions as are free and ready, and a place
+in the queue for everyone else,
 and a session that is stopped must not be handed out. Current run:
 
 ```
@@ -243,7 +244,7 @@ otherwise; `systemctl --user start skola-tunnel` brings it back, no root).
 
 The portal's footer has an **admin** link (`/admin`). It is a desktop of the
 teacher's own — **not** one of the students' sessions, never in the pool — and it
-is the one the image gives a **browser** (the twenty student sessions have none
+is the one the image gives a **browser** (the twenty-five student sessions have none
 on purpose):
 
 - `docker compose` builds it from the same `docker/Dockerfile` with
@@ -267,15 +268,15 @@ The launcher for the browser is skipped automatically in images where the
 program is missing (`session-look.sh` checks the `Exec`), so students never see a
 broken icon.
 
-## Twenty sessions, and what they cost
+## Twenty-five sessions, and what they cost
 
-`docker-compose.yml` defines s1…s20, all from the one image (3.7 GB on disk,
+`docker-compose.yml` defines s1…s25, all from the one image (3.7 GB on disk,
 shared), each with its own home and its `mem_limit: 1g` so a runaway session is
 killed inside its container instead of taking the machine down. Measured on this
-host: **~135–200 MB per idle session, 2.7 GB for all twenty**, plus guacamole
+host: **~135–200 MB per idle session, ~3.5 GB for all twenty-five**, plus guacamole
 (240 MB) and guacd (16 MB).
 
-A classroom does not need twenty desktops running for a lesson that uses eight.
+A classroom does not need twenty-five desktops running for a lesson that uses eight.
 Both directions are one command:
 
 ```sh
