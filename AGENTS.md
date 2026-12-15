@@ -26,7 +26,7 @@ Three moving parts that must agree:
 | `state/` | what the portal writes: `pool.json` (claims + queue) and `events.jsonl` (the click log); gitignored |
 | `docker-compose.yml` | `x-desktop` anchor + sessions `s1…s22`, `guacd`, `guacamole`, `portal`, `admin`, `squid`, the optional `nfs` profile; networks `vncnet` (internal) and `guacnet` |
 | `docker/squid.conf` | the only egress for sessions: `acl allowed_domains dstdomain …`, access log in the container |
-| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), DabbleCAD (3D design, Electron), epiphany (browser, for JupyterLite), numpy/pandas/matplotlib/scipy, JupyterLite+Pyodide from a builder stage, Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
+| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), DabbleCAD (3D design, Electron), epiphany (browser, for JupyterLite), numpy/pandas/matplotlib/scipy, JupyterLite+Pyodide from a builder stage, Arc (light) + Papirus, `nfs-common`; Thonny's SupportUkraine button is removed by a Dockerfile RUN (asserted); ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
 | `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Inkscape, Scratch, Shared folder, Browsers); `session-look.sh` skips any whose `Exec` is not installed in that image |

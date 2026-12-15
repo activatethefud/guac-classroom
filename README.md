@@ -154,7 +154,7 @@ hashed: the portal's own login or a per-student PIN.
 | JupyterLite + Pyodide (`/opt/jupyterlite`, `jupyterlite.desktop`) | offline notebooks in the browser; the site and packages are baked into the image |
 | **DabbleCAD** 2.7.0 (`/opt/dabblecad`, `dabblecad.desktop`) | 3D design / 3D printing, a Tinkercad alternative, offline. An Electron AppImage unpacked at build time and run with `--no-sandbox` and the SwiftShader flags TurboWarp needs (Xvnc has no GLX) |
 | `inkscape` | vector graphics: SVG, PDF, diagrams |
-| `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window |
+| `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window. Thonny ships a **“Support Ukraine” toolbar button**; the build removes that command from `thonny/workbench.py` (with an assert, so a Thonny update fails loudly instead of silently putting the button back) — a classroom with students of many nationalities carries no political message of its own |
 | TurboWarp (`/opt/turbowarp`, from its GitHub release) | **Scratch offline**: the editor and player, `.sb3` projects open and run without a network. Its wrapper passes `--no-sandbox` (Electron in a container) and `--use-gl=angle --use-angle=swiftshader`, because Xvnc has no GLX and the app otherwise greets you with *"System is not supported"* |
 | `nfs-common` | mounting the pool (below) |
 | `fonts-dejavu-core` `fonts-liberation` | documents on screen match paper |

@@ -108,6 +108,25 @@ RUN apt-get update \
       fonts-dejavu-core fonts-liberation \
  && rm -rf /var/lib/apt/lists/*
 
+# Thonny puts a "Support Ukraine" button in its toolbar. A classroom with
+# students of many nationalities should not carry a political message of its
+# own, so the command is taken out of the workbench; its handler stays behind,
+# unreferenced. The assert fails loudly if a Thonny build moves or renames the
+# block instead of silently leaving the button there.
+RUN python3 - <<'PY'
+import pathlib, re
+p = pathlib.Path("/usr/lib/python3/dist-packages/thonny/workbench.py")
+s = p.read_text()
+pat = re.compile(
+    r'\n        self\.add_command\(\n            "SupportUkraine",.*?\n        \)\n',
+    re.S,
+)
+new, n = pat.subn("\n        # SupportUkraine button removed (classroom neutrality)\n", s)
+assert n == 1, "Thonny's SupportUkraine block was not found in workbench.py"
+p.write_text(new)
+print("thonny: the SupportUkraine button is gone")
+PY
+
 # The light theme: Arc (GPL-3.0), from Ubuntu's archive. It ships GTK 2, GTK 3
 # and an xfwm4 theme — the title bars are half of what "the theme" means in Xfce
 # — in /usr/share/themes/Arc, which is the name session-look.sh points at.
