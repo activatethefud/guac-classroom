@@ -334,9 +334,11 @@ on purpose):
 - With `ADMIN_PASSWORD` empty the page answers `503` and mints nothing; if the
   container is not running it says so (`docker compose up -d admin`).
 
-The launcher for the browser is skipped automatically in images where the
-program is missing (`session-look.sh` checks the `Exec`), so students never see a
-broken icon.
+The **Browsers** tile is the admin desktop's own: `session-look.sh` puts it only
+where `ADMIN_SESSION=1` (the admin service sets it) and takes it back out of the
+student sessions' desktops — those still have the browser itself for JupyterLite,
+but no shortcut to it. Any other launcher whose `Exec` is not installed in the
+image is skipped too, so no broken icons appear.
 
 ## Twenty-two sessions, and what they cost
 

@@ -29,7 +29,7 @@ Three moving parts that must agree:
 | `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), DabbleCAD (3D design, Electron), epiphany (browser, for JupyterLite), numpy/pandas/matplotlib/scipy, JupyterLite+Pyodide from a builder stage, Arc (light) + Papirus, `nfs-common`; Thonny's SupportUkraine button is removed by a Dockerfile RUN (asserted); ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
-| `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Inkscape, Scratch, Shared folder, Browsers); `session-look.sh` skips any whose `Exec` is not installed in that image |
+| `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Inkscape, Scratch, Shared folder, Browsers); `session-look.sh` skips any whose `Exec` is not installed in that image, and copies `browser.desktop` only when `ADMIN_SESSION=1` (the admin service), removing it from student desktops otherwise |
 | `docker/wallpapers/` | four dark photographs (Commons; `CREDITS.md` carries author + licence), **unprocessed by request**; the icon labels are white with a shadow (`gtk.css`) so they read on a dark picture under a light theme |
 | `seed-homes.sh` | copies the image's `/home/headless` into `./homes/<id>` when that home has no `.config` yet |
 | `sessions.json` | the sessions the portal hands out: `id`, `container`, `vnc` (`host:port`) |

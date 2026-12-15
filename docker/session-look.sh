@@ -99,13 +99,25 @@ EOF
 # reaches the desktops that already exist.
 for f in /usr/local/share/class/desktop/*.desktop; do
 	[ -e "$f" ] || continue
-	# A launcher whose program is not in this image (a browser: the admin image
-	# has one, the students' images do not) is left out instead of dangling.
+	name=$(basename "$f")
+	# A launcher whose program is not in this image is left out instead of
+	# dangling (a launcher in the list may not exist in every image).
 	cmd=$(sed -n 's/^Exec=//p' "$f" | awk '{print $1}')
 	[ -n "$cmd" ] && command -v "$cmd" >/dev/null 2>&1 || continue
+	# The browser tile belongs to the admin desktop only: student sessions have
+	# the browser (JupyterLite runs in it) but no shortcut to it on the desktop.
+	if [ "$name" = "browser.desktop" ] && [ "${ADMIN_SESSION:-0}" != "1" ]; then
+		continue
+	fi
 	cp -f "$f" "$HOME/Desktop/"
-	chmod 755 "$HOME/Desktop/$(basename "$f")"
+	chmod 755 "$HOME/Desktop/$name"
 done
+
+# A home that already got the browser tile before this rule: take it back out
+# of the student sessions (their desktops are bind mounts and keep old files).
+if [ "${ADMIN_SESSION:-0}" != "1" ]; then
+	rm -f "$HOME/Desktop/browser.desktop"
+fi
 
 # Thunar and GIO keep their own "trusted launcher" flag; missing gio is fine.
 if command -v gio >/dev/null 2>&1; then

@@ -55,6 +55,7 @@ services:
     environment:
       POOL_MOUNT: /mnt/pool
       WALLPAPER: /usr/share/backgrounds/class/island.jpg
+      ADMIN_SESSION: "1"     # the one desktop that keeps the Browsers shortcut
     volumes:
       - ./homes/admin:/home/headless
       - ./pool:/mnt/pool
