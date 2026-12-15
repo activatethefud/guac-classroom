@@ -166,6 +166,12 @@ COPY --from=jupyterlite /site /opt/jupyterlite
 RUN printf '%s\n' '#!/bin/sh' \
       '# Serve the baked JupyterLite site on loopback and open it in the browser.' \
       'cd /opt/jupyterlite || exit 1' \
+      '# The browser profile lives in the home and survives image updates: drop its' \
+      '# HTTP and service-worker caches so a rebuilt site is what opens (a stale' \
+      '# cached all.json left the kernel looking for its wheels on pypi.org, which' \
+      '# has no route, and a notebook sat at "No Kernel"). The site storage, where' \
+      '# the notebooks are, is untouched.' \
+      'rm -rf "$HOME/.cache/epiphany/WebKitCache" "$HOME/.cache/epiphany/CacheStorage" "$HOME/.local/share/epiphany/serviceworkers"' \
       'python3 -m http.server 8888 --bind 127.0.0.1 >/tmp/jupyterlite.log 2>&1 &' \
       'srv=$!' \
       'trap "kill $srv 2>/dev/null" EXIT' \

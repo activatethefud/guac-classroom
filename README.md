@@ -288,7 +288,12 @@ The image carries a **static JupyterLite** site with a full **Pyodide**
 - `/opt/jupyterlite` (site + Pyodide + every Pyodide package) — the kernel's
   default CDN URL is rewritten to the local copy, so nothing is fetched.
 - The **Notebooks** launcher serves it on `127.0.0.1:8888` (`python3 -m http.server`)
-  and opens epiphany on it. No server process, no kernel, no network.
+  and opens epiphany on it. No server process, no kernel, no network. It also
+  drops epiphany's HTTP and service-worker caches first (`~/.cache/epiphany/…`,
+  the service-worker dir), because the browser profile lives in the home and
+  survives an image update: a cached old piplite index otherwise leaves a
+  notebook sitting at *“No Kernel”* — the notebooks themselves (site storage)
+  are untouched.
 - `import numpy` works the first time because the packages are already there:
   verified with all external DNS blackholed — `numpy 2.4.6`, `pandas 3.0.2`,
   `scipy 1.18.0`, `matplotlib 3.10.8`, Python 3.14.2.
