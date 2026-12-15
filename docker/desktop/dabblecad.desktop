@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DabbleCAD
+Comment=3D design and 3D printing, Tinkercad-style, offline
+Exec=/usr/local/bin/dabblecad
+Icon=dabblecad
+Terminal=false
+Categories=Graphics;Education;
+StartupNotify=true

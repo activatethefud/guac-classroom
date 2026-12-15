@@ -26,7 +26,7 @@ Three moving parts that must agree:
 | `state/` | what the portal writes: `pool.json` (claims + queue) and `events.jsonl` (the click log); gitignored |
 | `docker-compose.yml` | `x-desktop` anchor + sessions `s1…s22`, `guacd`, `guacamole`, `portal`, `admin`, `squid`, the optional `nfs` profile; networks `vncnet` (internal) and `guacnet` |
 | `docker/squid.conf` | the only egress for sessions: `acl allowed_domains dstdomain …`, access log in the container |
-| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), epiphany (browser, for JupyterLite), numpy/pandas/matplotlib/scipy, JupyterLite+Pyodide from a builder stage, Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
+| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), DabbleCAD (3D design, Electron), epiphany (browser, for JupyterLite), numpy/pandas/matplotlib/scipy, JupyterLite+Pyodide from a builder stage, Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
 | `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Inkscape, Scratch, Shared folder, Browsers); `session-look.sh` skips any whose `Exec` is not installed in that image |
@@ -164,6 +164,7 @@ up; `docker logs` of a session shows the startup's own errors.
 | A session is **not** busy with somebody in it (two students in one desktop) | the probe returned 0 — `ss` is missing from the image, so a detector that shells out fails silently | invariant 2, then `scripts/occupancy-check.sh` |
 | Theme/launchers/wallpaper did not change | the container was not restarted after the image change | invariant 10 |
 | Panels keep an old colour after a theme change | an older look left `gtk-3.0/settings.ini` behind | `session-look.sh` writes it every start |
+| JupyterLite: kernel spins forever, no output | the kernel's Pyodide URL is built in a template literal (`v${version}`), so a rewrite of the literal URL alone left it on the CDN — and `pyodide-kernel` needs `comm`, missing from the shipped wheel index, so piplite fell back to `pypi.org/simple/comm/` | the build rewrites both URL forms and adds the `comm` wheel to the static piplite index |
 | TurboWarp: *"System is not supported — requires WebGL"* | Xvnc has no GLX and Electron's GPU init fails | the wrapper passes `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`; keep them on one line, a wrapped `exec` silently drops them |
 | `class-nfs` restarts instantly | host has no `nfsd` module | `sudo modprobe nfsd`, then `make nfs` |
 | Student bounced back to the portal after clicking | the tunnel took longer than `GRACE_MS` | raise `GRACE_MS` |

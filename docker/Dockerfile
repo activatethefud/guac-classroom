@@ -36,7 +36,11 @@ with tarfile.open(tmp) as t:
             t.extract(m, dst)
 tmp.unlink()
 # the kernel's default is the CDN; point it at the local copy instead
-pat = re.compile(r"https://cdn\.jsdelivr\.net/pyodide/v[0-9.]+/full/")
+# The kernel builds its pyodide URL in a template literal too
+# (`https://cdn.jsdelivr.net/pyodide/v${version}/full/`), so a plain version
+# number match is not enough — that one kept fetching the CDN and the kernel
+# spun forever with no route out.
+pat = re.compile(r"https://cdn\.jsdelivr\.net/pyodide/v(?:\$\{[^}]+\}|[0-9.]+)/full/")
 n = 0
 for f in pathlib.Path("/site").rglob("*"):
     if f.suffix in (".js", ".json", ".mjs") and f.is_file():
@@ -47,6 +51,32 @@ for f in pathlib.Path("/site").rglob("*"):
 print("rewrote", n, "files; pyodide files:", len(list(dst.iterdir())))
 assert (dst / "pyodide.mjs").exists() or (dst / "pyodide.js").exists()
 assert (dst / "pyodide-lock.json").exists()
+PY
+
+# pyodide-kernel requires `comm`, and the wheel index that ships with it lacks
+# that wheel: piplite then falls back to PyPI, and offline the kernel hangs on
+# "https://pypi.org/simple/comm/" forever. Put the wheel (pure Python, its dep
+# traitlets is in Pyodide already) into the local index.
+RUN pip download --no-deps --dest /tmp/wheels comm \
+ && cp /tmp/wheels/comm-*.whl /site/extensions/@jupyterlite/pyodide-kernel-extension/static/pypi/ \
+ && python - <<'PY'
+import glob, hashlib, json, os
+d = "/site/extensions/@jupyterlite/pyodide-kernel-extension/static/pypi"
+whl = glob.glob("/tmp/wheels/comm-*.whl")[0]
+name = os.path.basename(whl)
+ver = name.split("-")[1]
+idx = json.load(open(f"{d}/all.json"))
+idx["comm"] = {"releases": {ver: [{
+    "filename": name,
+    "url": "./" + name,
+    "digests": {"sha256": hashlib.sha256(open(whl, "rb").read()).hexdigest()},
+    "size": os.path.getsize(whl),
+    "packagetype": "bdist_wheel",
+    "python_version": "py3",
+    "requires_python": ">=3.8",
+}]}}
+json.dump(idx, open(f"{d}/all.json", "w"))
+print("piplite index: added", name)
 PY
 
 # --- the session image --------------------------------------------------------
@@ -125,6 +155,24 @@ RUN printf '%s\n' '#!/bin/sh' \
       > /usr/local/bin/jupyterlite \
  && chmod 755 /usr/local/bin/jupyterlite \
  && test -f /opt/jupyterlite/index.html
+
+# DabbleCAD: offline 3D design (a Tinkercad alternative), an Electron app. Its
+# AppImage is unpacked at build time (no FUSE in a container) and run with the
+# same flags TurboWarp needs: no sandbox, and SwiftShader because Xvnc has no
+# GLX and the 3D view needs WebGL.
+ADD https://github.com/DJMcNewgent/DabbleCAD/releases/download/v2.7.0/DabbleCAD-2.7.0-x86_64.AppImage /tmp/dabble.AppImage
+RUN chmod +x /tmp/dabble.AppImage \
+ && cd /tmp && /tmp/dabble.AppImage --appimage-extract >/dev/null \
+ && mv /tmp/squashfs-root /opt/dabblecad \
+ && rm -f /tmp/dabble.AppImage \
+ && mkdir -p /usr/local/share/icons/hicolor/256x256/apps \
+ && cp /opt/dabblecad/usr/share/icons/hicolor/256x256/apps/dabblecad.png /usr/local/share/icons/hicolor/256x256/apps/dabblecad.png \
+ && printf '%s\n' '#!/bin/sh' \
+      '# Electron in a container: no sandbox, and SwiftShader (Xvnc has no GLX).' \
+      'exec /opt/dabblecad/AppRun --no-sandbox --disable-dev-shm-usage --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader "$@"' \
+      > /usr/local/bin/dabblecad \
+ && chmod 755 /usr/local/bin/dabblecad \
+ && test -x /opt/dabblecad/dabblecad
 
 # Space wallpapers (NASA, public domain: wallpapers/CREDITS.md) and the
 # classroom's desktop launchers.

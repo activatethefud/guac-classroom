@@ -28,6 +28,10 @@ the same image within seconds, and every click logged.
   <img src="docs/jupyterlite.png" alt="JupyterLite — Python notebooks in the session's browser, offline" width="440">
 </p>
 
+<p align="center">
+  <img src="docs/dabblecad.png" alt="DabbleCAD — 3D design in the session, offline" width="700">
+</p>
+
 The interface is in English. A student needs one thing: the URL. The button
 gives them a desktop with LibreOffice, GIMP, Inkscape, Scratch and a Python IDE,
 and everything they save in `~/pool` is there in the next session too. All
@@ -63,7 +67,7 @@ make log                             # the click log
 make down                            # stop it all
 ```
 
-`make up` builds `docker/Dockerfile` (5.2 GB: Xfce, LibreOffice, GIMP, Inkscape, Thonny, TurboWarp, epiphany, JupyterLite+Pyodide, numpy/pandas/matplotlib/scipy)
+`make up` builds `docker/Dockerfile` (5.9 GB: Xfce, LibreOffice, GIMP, Inkscape, Thonny, TurboWarp, DabbleCAD, epiphany, JupyterLite+Pyodide, numpy/pandas/matplotlib/scipy)
 and seeds `./homes/<id>` from it; `docker compose build` alone rebuilds it.
 
 `make` on NixOS: `nix shell nixpkgs#gnumake`; everything it calls is plain
@@ -148,6 +152,7 @@ hashed: the portal's own login or a per-student PIN.
 | `epiphany-browser` | the light browser: JupyterLite runs in it, and it is the only app that needs one |
 | `python3-numpy` `-pandas` `-matplotlib` `-scipy` | native Python for scripts, matplotlib and turtle (`python3-tk` was already there) |
 | JupyterLite + Pyodide (`/opt/jupyterlite`, `jupyterlite.desktop`) | offline notebooks in the browser; the site and packages are baked into the image |
+| **DabbleCAD** 2.7.0 (`/opt/dabblecad`, `dabblecad.desktop`) | 3D design / 3D printing, a Tinkercad alternative, offline. An Electron AppImage unpacked at build time and run with `--no-sandbox` and the SwiftShader flags TurboWarp needs (Xvnc has no GLX) |
 | `inkscape` | vector graphics: SVG, PDF, diagrams |
 | `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window |
 | TurboWarp (`/opt/turbowarp`, from its GitHub release) | **Scratch offline**: the editor and player, `.sb3` projects open and run without a network. Its wrapper passes `--no-sandbox` (Electron in a container) and `--use-gl=angle --use-angle=swiftshader`, because Xvnc has no GLX and the app otherwise greets you with *"System is not supported"* |
@@ -287,6 +292,16 @@ The image carries a **static JupyterLite** site with a full **Pyodide**
 - `import numpy` works the first time because the packages are already there:
   verified with all external DNS blackholed — `numpy 2.4.6`, `pandas 3.0.2`,
   `scipy 1.18.0`, `matplotlib 3.10.8`, Python 3.14.2.
+- **Two things had to be fixed for the kernel to work offline**, both by the
+  build (see `docker/Dockerfile`): the kernel builds its Pyodide URL in a
+  template literal (`v${version}`), so rewriting only the literal URL left it
+  fetching the CDN — and `pyodide-kernel` *requires* `comm`, which the wheel
+  index shipped with it lacks, so piplite fell back to `pypi.org/simple/comm/`
+  and the kernel spun forever with no route out. The build now downloads the
+  `comm` wheel (pure Python; its dep `traitlets` is in Pyodide) into the local
+  index. Verified by driving the real notebook UI: type
+  `import numpy as np; print('SUM', int(np.arange(10).sum()))`, Shift+Enter,
+  output `SUM 45`, kernel status `Python (Pyodide) | Idle`.
 - It cannot do `turtle` (no tkinter in WASM) or `pip install` — for that the
   session also has **native** Python 3 with numpy, pandas, matplotlib and scipy
   (`python3 -c "import turtle, numpy"`) and **Thonny**.
@@ -325,7 +340,7 @@ broken icon.
 
 ## Twenty-two sessions, and what they cost
 
-`docker-compose.yml` defines s1…s22, all from the one image (5.2 GB on disk,
+`docker-compose.yml` defines s1…s22, all from the one image (5.9 GB on disk,
 shared), each with its own home and its `mem_limit: 1g` so a runaway session is
 killed inside its container instead of taking the machine down. Measured on this
 host: **~135–200 MB per idle session, ~3.0 GB for all twenty-two**, plus guacamole
