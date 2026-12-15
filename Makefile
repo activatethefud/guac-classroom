@@ -1,7 +1,7 @@
 # Everything a lesson needs, from one directory.
 SESSIONS ?= $(shell seq -f 's%g' 1 22 | tr '\n' ' ')   # 22 sessions: see docker-compose.yml
 
-.PHONY: key up build seed admin-password nfs down portal status log
+.PHONY: key up build seed admin-password nfs down portal status log squid-log
 key:            ## make key: a fresh 128-bit JSON_SECRET_KEY (into .env)
 	@[ -f .env ] || cp .env.example .env
 	@sed -i "s/^JSON_SECRET_KEY=.*/JSON_SECRET_KEY=$$(openssl rand -hex 16)/" .env
@@ -36,3 +36,6 @@ status:         ## who holds which session, and the queue
 
 log:            ## the click log, newest last (written by the portal container)
 	@tail -n 20 state/events.jsonl 2>/dev/null || echo "(no events yet)"
+
+squid-log:      ## what the sessions asked the internet for, allowed or refused
+	@docker exec class-squid tail -n 20 /var/log/squid/access.log 2>/dev/null || echo "(no requests yet)"

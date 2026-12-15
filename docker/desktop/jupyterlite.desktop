@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Notebooks
+Comment=JupyterLite: Python notebooks, offline, in the browser (Pyodide)
+Exec=/usr/local/bin/jupyterlite
+Icon=jupyter
+Terminal=false
+Categories=Education;Development;
+StartupNotify=true

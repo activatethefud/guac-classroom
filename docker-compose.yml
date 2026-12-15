@@ -8,11 +8,22 @@
 # sees a password.
 name: guac-classroom
 
+x-desktop: &desktop
+    image: guac-classroom/desktop:latest
+    restart: unless-stopped
+    shm_size: 512m
+    mem_limit: 1g
+    user: "1001:1001"
+    cap_add: [SYS_ADMIN]            # mounting the NFS pool
+    networks: [vncnet]
+
+
 services:
   guacd:
     image: guacamole/guacd:latest
     restart: unless-stopped
-    networks: [guacnet]
+    # Both networks: the sessions' VNC is on vncnet, the admin's on guacnet.
+    networks: [vncnet, guacnet]
 
   guacamole:
     image: guacamole/guacamole:latest
@@ -32,11 +43,9 @@ services:
   # the portal's /admin page, which asks for the password before it mints a
   # login for it (ADMIN_PASSWORD in .env is a scrypt hash — make admin-password).
   admin:
-    build:
-      context: ./docker
-      args:
-        BROWSER: "1"
-    image: guac-classroom/admin:latest
+    # The same image as the sessions (the browser is in all of them now, for
+    # JupyterLite); only the home and the wallpaper are the admin's own.
+    image: guac-classroom/desktop:latest
     container_name: class-admin
     restart: unless-stopped
     shm_size: 512m
@@ -49,7 +58,21 @@ services:
     volumes:
       - ./homes/admin:/home/headless
       - ./pool:/mnt/pool
+    # guacnet only: the teacher's browser keeps the internet, and no proxy variables.
     networks: [guacnet]
+
+  # The single door out for the sessions (see docker/squid.conf): on the
+  # internal network so the sessions can reach it, and on guacnet so it can
+  # reach the world. No published port: nothing outside these networks can use
+  # it, and the admin session has no proxy variables so it ignores it entirely.
+  squid:
+    image: ubuntu/squid:latest
+    container_name: class-squid
+    restart: unless-stopped
+    volumes:
+      - ./docker/squid.conf:/etc/squid/squid.conf:ro
+    networks: [vncnet, guacnet]
+
 
   # The frontend: the portal that hands out sessions. It runs here, in compose,
   # like everything else — no systemd unit — and it talks to the sessions only
@@ -85,34 +108,43 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "127.0.0.1:8091:8091"   # the tunnel forwards this; Caddy fronts it
-    networks: [guacnet]
+    # vncnet: the TCP readiness probe to sN:5901. guacnet: the Guacamole broker
+    # call to https://skola.home.kg, and the admin check.
+    networks: [vncnet, guacnet]
 
-  # One desktop per session: twenty-two, from the classroom image (docker/Dockerfile:
-  # LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp). container_name is
-  # fixed so the portal does not depend on the compose project's generated name,
-  # and mem_limit keeps one runaway session from taking the whole machine down.
-  s1: &desktop
+
+  s1:
+    <<: *desktop
     build: ./docker
-    image: guac-classroom/desktop:latest
     container_name: class-s1
-    restart: unless-stopped
-    shm_size: 512m
-    mem_limit: 1g
-    user: "1001:1001"
-    cap_add: [SYS_ADMIN]            # mounting the NFS pool
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/city.jpg
     volumes:
       - ./homes/s1:/home/headless
       - ./pool:/mnt/pool
-    networks: [guacnet]
 
   s2:
     <<: *desktop
     container_name: class-s2
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/lake.jpg
     volumes:
       - ./homes/s2:/home/headless
@@ -123,6 +155,14 @@ services:
     container_name: class-s3
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/fog.jpg
     volumes:
       - ./homes/s3:/home/headless
@@ -133,6 +173,14 @@ services:
     container_name: class-s4
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/island.jpg
     volumes:
       - ./homes/s4:/home/headless
@@ -143,6 +191,14 @@ services:
     container_name: class-s5
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/city.jpg
     volumes:
       - ./homes/s5:/home/headless
@@ -153,6 +209,14 @@ services:
     container_name: class-s6
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/lake.jpg
     volumes:
       - ./homes/s6:/home/headless
@@ -163,6 +227,14 @@ services:
     container_name: class-s7
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/fog.jpg
     volumes:
       - ./homes/s7:/home/headless
@@ -173,6 +245,14 @@ services:
     container_name: class-s8
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/island.jpg
     volumes:
       - ./homes/s8:/home/headless
@@ -183,6 +263,14 @@ services:
     container_name: class-s9
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/city.jpg
     volumes:
       - ./homes/s9:/home/headless
@@ -193,6 +281,14 @@ services:
     container_name: class-s10
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/lake.jpg
     volumes:
       - ./homes/s10:/home/headless
@@ -203,6 +299,14 @@ services:
     container_name: class-s11
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/fog.jpg
     volumes:
       - ./homes/s11:/home/headless
@@ -213,6 +317,14 @@ services:
     container_name: class-s12
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/island.jpg
     volumes:
       - ./homes/s12:/home/headless
@@ -223,6 +335,14 @@ services:
     container_name: class-s13
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/city.jpg
     volumes:
       - ./homes/s13:/home/headless
@@ -233,6 +353,14 @@ services:
     container_name: class-s14
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/lake.jpg
     volumes:
       - ./homes/s14:/home/headless
@@ -243,6 +371,14 @@ services:
     container_name: class-s15
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/fog.jpg
     volumes:
       - ./homes/s15:/home/headless
@@ -253,6 +389,14 @@ services:
     container_name: class-s16
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/island.jpg
     volumes:
       - ./homes/s16:/home/headless
@@ -263,6 +407,14 @@ services:
     container_name: class-s17
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/city.jpg
     volumes:
       - ./homes/s17:/home/headless
@@ -273,6 +425,14 @@ services:
     container_name: class-s18
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/lake.jpg
     volumes:
       - ./homes/s18:/home/headless
@@ -283,6 +443,14 @@ services:
     container_name: class-s19
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/fog.jpg
     volumes:
       - ./homes/s19:/home/headless
@@ -293,18 +461,32 @@ services:
     container_name: class-s20
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/island.jpg
     volumes:
       - ./homes/s20:/home/headless
       - ./pool:/mnt/pool
-
-
 
   s21:
     <<: *desktop
     container_name: class-s21
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/city.jpg
     volumes:
       - ./homes/s21:/home/headless
@@ -315,10 +497,25 @@ services:
     container_name: class-s22
     environment:
       POOL_MOUNT: /mnt/pool
+      # The only way out: squid's allowlist (docker/squid.conf). Lowercase too,
+      # because half the tools read those.
+      HTTP_PROXY: http://squid:3128
+      HTTPS_PROXY: http://squid:3128
+      NO_PROXY: localhost,127.0.0.1,squid
+      http_proxy: http://squid:3128
+      https_proxy: http://squid:3128
+      no_proxy: localhost,127.0.0.1,squid
       WALLPAPER: /usr/share/backgrounds/class/lake.jpg
     volumes:
       - ./homes/s22:/home/headless
       - ./pool:/mnt/pool
 
 networks:
+  # Sessions live here: `internal` means no route out and no public DNS. The
+  # only things on it are the sessions, guacd (VNC in), the portal (so its TCP
+  # readiness probe can still reach sN:5901) and squid.
+  vncnet:
+    internal: true
+  # Everything that needs the world: guacamole, the portal (its Guacamole broker
+  # call goes to https://skola.home.kg), the admin session and squid's upstream.
   guacnet:

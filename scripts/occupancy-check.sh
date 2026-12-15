@@ -11,7 +11,9 @@
 set -eu
 BASE=${BASE:-http://127.0.0.1:8091}
 DIR=$(cd "$(dirname "$0")/.." && pwd)
-NET=${NET:-$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' guac-classroom-guacamole-1)}
+# The sessions live on the internal network (vncnet), not on the one
+# guacamole is on: the helper has to sit next to the session it talks to.
+NET=${NET:-$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' class-s1)}
 die() { echo "FAIL: $*" >&2; exit 1; }
 cleanup() {
 	docker rm -f smoke-hold >/dev/null 2>&1 || true

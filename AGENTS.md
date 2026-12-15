@@ -24,8 +24,9 @@ Three moving parts that must agree:
 | `portal.mjs` | the whole portal: allocation, queue, pages, minting, logging, `/status`, `/log` |
 | `docker/portal.Dockerfile` | the portal's image (`node:22-alpine` + `docker-cli`); the build context is the repo root, and `.dockerignore` keeps homes/, pool/ and docs/ out of it |
 | `state/` | what the portal writes: `pool.json` (claims + queue) and `events.jsonl` (the click log); gitignored |
-| `docker-compose.yml` | `guacd`, `guacamole`, sessions `s1…s22` (explicit, one `container_name` each), the optional `nfs` profile |
-| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
+| `docker-compose.yml` | `x-desktop` anchor + sessions `s1…s22`, `guacd`, `guacamole`, `portal`, `admin`, `squid`, the optional `nfs` profile; networks `vncnet` (internal) and `guacnet` |
+| `docker/squid.conf` | the only egress for sessions: `acl allowed_domains dstdomain …`, access log in the container |
+| `docker/Dockerfile` | the session image: accetto Xfce/VNC + LibreOffice, GIMP, Inkscape, Thonny/tkinter, TurboWarp (Scratch, offline), epiphany (browser, for JupyterLite), numpy/pandas/matplotlib/scipy, JupyterLite+Pyodide from a builder stage, Arc (light) + Papirus, `nfs-common`; ends `USER 1001` |
 | `docker/entrypoint-pool.sh` | refuses uid 0, mounts the pool (NFS or the bind mount), links `~/pool`, then hands over to accetto's startup |
 | `docker/session-look.sh` | theme, wallpaper and desktop launchers, written before X starts |
 | `docker/desktop/*.desktop` | the launchers (LibreOffice ×3, Python IDE, GIMP, Inkscape, Scratch, Shared folder, Browsers); `session-look.sh` skips any whose `Exec` is not installed in that image |
@@ -198,6 +199,19 @@ established connection?) and nothing else of the host. The server
 lives *inside* that container, so reload it there and keep
 `/home/ubuntu/caddy_config/Caddyfile` as the reference. The portal is public and
 has no auth — see the README's deployment section before changing that.
+
+## The network: sessions cannot reach out except through squid
+
+`vncnet` is `internal: true` and holds the sessions, `guacd`, `portal` and
+`squid`; `guacnet` is the normal network and holds `guacd`, `portal`, `guacamole`,
+`admin` and `squid`. `guacd` is on both because it must reach the sessions' VNC
+and the admin's; `portal` is on both because its broker call goes to
+`https://skola.home.kg` (egress) while its TCP readiness probe reaches
+`sN:5901` (vncnet). Sessions get `HTTP(S)_PROXY=http://squid:3128` and the
+proxy's allowlist is `docker/squid.conf` — editing it is the only supported way
+to open a domain. The admin has no proxy variables and is on `guacnet` only: it
+keeps the open internet. A session on `guacnet` would bypass everything, so
+never give one both networks.
 
 ## The admin session is not in the pool
 

@@ -24,7 +24,8 @@ the same image within seconds, and every click logged.
 </p>
 
 <p align="center">
-  <img src="docs/admin.png" alt="The admin session: a desktop with a browser in it, on the class site" width="700">
+  <img src="docs/admin.png" alt="The admin session: a desktop with a browser in it, on the class site" width="440">
+  <img src="docs/jupyterlite.png" alt="JupyterLite — Python notebooks in the session's browser, offline" width="440">
 </p>
 
 The interface is in English. A student needs one thing: the URL. The button
@@ -62,7 +63,7 @@ make log                             # the click log
 make down                            # stop it all
 ```
 
-`make up` builds `docker/Dockerfile` (3.7 GB: Xfce, LibreOffice, GIMP, Inkscape, Thonny, TurboWarp)
+`make up` builds `docker/Dockerfile` (5.2 GB: Xfce, LibreOffice, GIMP, Inkscape, Thonny, TurboWarp, epiphany, JupyterLite+Pyodide, numpy/pandas/matplotlib/scipy)
 and seeds `./homes/<id>` from it; `docker compose build` alone rebuilds it.
 
 `make` on NixOS: `nix shell nixpkgs#gnumake`; everything it calls is plain
@@ -144,6 +145,9 @@ hashed: the portal's own login or a per-student PIN.
 |---|---|
 | `libreoffice-writer` `-calc` `-impress` `-gtk3` | the suite, with the GTK 3 UI so it is a client of the session's own display, plus `libreoffice-l10n-sr` and `hunspell-sr` for Serbian UI and spell checking |
 | `gimp` | image editing |
+| `epiphany-browser` | the light browser: JupyterLite runs in it, and it is the only app that needs one |
+| `python3-numpy` `-pandas` `-matplotlib` `-scipy` | native Python for scripts, matplotlib and turtle (`python3-tk` was already there) |
+| JupyterLite + Pyodide (`/opt/jupyterlite`, `jupyterlite.desktop`) | offline notebooks in the browser; the site and packages are baked into the image |
 | `inkscape` | vector graphics: SVG, PDF, diagrams |
 | `thonny`, `python3-tk` | a Python IDE **and tkinter**, so `import turtle` draws into the session (`turtle` needs Tk and a display) — verified in a session: `python3 -c 'import turtle'` and Thonny's first-run window |
 | TurboWarp (`/opt/turbowarp`, from its GitHub release) | **Scratch offline**: the editor and player, `.sb3` projects open and run without a network. Its wrapper passes `--no-sandbox` (Electron in a container) and `--use-gl=angle --use-angle=swiftshader`, because Xvnc has no GLX and the app otherwise greets you with *"System is not supported"* |
@@ -240,6 +244,57 @@ in front of it on the server (`Caddyfile`: `basicauth`), or stop the tunnel
 between lessons (`systemctl --user stop skola-tunnel` — it is meant to run
 otherwise; `systemctl --user start skola-tunnel` brings it back, no root).
 
+## What a session can reach
+
+Sessions sit on an **internal** docker network (`vncnet`): no route out, no public
+DNS. The only way to the internet is **squid**, which is the one container on
+both networks and applies a domain allowlist:
+
+```
+vncnet (internal)  ← sessions s1…s22, guacd, portal, squid
+guacnet (egress)   ← guacd, portal, guacamole, admin, squid
+```
+
+- Sessions get `HTTP(S)_PROXY=http://squid:3128` (upper and lower case) and nothing else.
+  Anything that ignores the proxy simply fails; nothing can bypass it, because
+  there is no other route.
+- **The allowlist is `docker/squid.conf`**: `acl allowed_domains dstdomain .example.com example.org`.
+  Add a domain there and `docker compose restart squid`. HTTPS needs no TLS
+  interception — squid sees the hostname in `CONNECT`.
+- Every request is logged: `docker exec class-squid tail -f /var/log/squid/access.log`
+  (`make squid-log`), allowed or refused.
+- **The admin session is not affected**: it is on `guacnet` only, has no proxy
+  variables, and goes out directly.
+
+Checked from inside a session and from the admin, live:
+
+| | result |
+|---|---|
+| `urllib.urlopen("https://example.com")` from `class-s1` | **200** (allowlisted, via squid) |
+| `urllib.urlopen("https://neverssl.com")` from `class-s1` | **403 Forbidden** (squid) |
+| the same with the proxy variables removed | `URLError: Temporary failure in name resolution` |
+| `urllib.urlopen("https://example.com")` from `class-admin` | **200**, direct, no proxy in its env |
+
+## JupyterLite: notebooks, offline, in the browser
+
+The image carries a **static JupyterLite** site with a full **Pyodide**
+(WebAssembly Python) distribution and the light browser to run it:
+
+- `/opt/jupyterlite` (site + Pyodide + every Pyodide package) — the kernel's
+  default CDN URL is rewritten to the local copy, so nothing is fetched.
+- The **Notebooks** launcher serves it on `127.0.0.1:8888` (`python3 -m http.server`)
+  and opens epiphany on it. No server process, no kernel, no network.
+- `import numpy` works the first time because the packages are already there:
+  verified with all external DNS blackholed — `numpy 2.4.6`, `pandas 3.0.2`,
+  `scipy 1.18.0`, `matplotlib 3.10.8`, Python 3.14.2.
+- It cannot do `turtle` (no tkinter in WASM) or `pip install` — for that the
+  session also has **native** Python 3 with numpy, pandas, matplotlib and scipy
+  (`python3 -c "import turtle, numpy"`) and **Thonny**.
+- The browser is **epiphany** (WebKitGTK, ~120 MB): the ~20 MB browsers
+  (netsurf, dillo) have no WebAssembly at all and cannot run JupyterLite. Like
+  TurboWarp, it needs its sandbox disabled inside the container
+  (`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`, wrapped in `/usr/local/bin/browser`).
+
 ## The admin session
 
 The portal's footer has an **admin** link (`/admin`). It is a desktop of the
@@ -270,7 +325,7 @@ broken icon.
 
 ## Twenty-two sessions, and what they cost
 
-`docker-compose.yml` defines s1…s22, all from the one image (3.7 GB on disk,
+`docker-compose.yml` defines s1…s22, all from the one image (5.2 GB on disk,
 shared), each with its own home and its `mem_limit: 1g` so a runaway session is
 killed inside its container instead of taking the machine down. Measured on this
 host: **~135–200 MB per idle session, ~3.0 GB for all twenty-two**, plus guacamole
